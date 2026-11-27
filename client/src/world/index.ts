@@ -14,6 +14,10 @@ export function createWorld(canvas:HTMLCanvasElement,options:{onBoundary?:()=>vo
   const level=scenery(scene),player=avatar(),stopWorker=terrain(scene,options.onError),p=player.root.position;
   p.set(SPAWN.x,ground(SPAWN.x,SPAWN.z),SPAWN.z);scene.add(player.root);
   const bobber=new T.Mesh(new T.SphereGeometry(.12,10,8),new T.MeshLambertMaterial({color:0xff5f4e}));scene.add(bobber);bobber.visible=false;
+  const rodTip=new T.Vector3(),launch=new T.Vector3(),water=new T.Vector3();
+  const ends=new T.Float32BufferAttribute(6,3),line=new T.Line(new T.BufferGeometry().setAttribute('position',ends),new T.LineBasicMaterial({color:0xe7e2cb}));
+  line.frustumCulled=false;line.visible=false;scene.add(line);
+  let flightStart=-1;
   const opened=new Set<string>(),eye=new T.Vector3(),aim=new T.Vector3();
   let yaw=0,pitch=.39,zoom=6.2,arm=zoom,v=0,air=false,right=0,forward=0,run=false,action:Action='idle',clock=0,actionStart=0,last=0,lastWall=-10,frame=0,disposed=false;
   const events=new AbortController(),signal=events.signal;
@@ -35,8 +39,20 @@ export function createWorld(canvas:HTMLCanvasElement,options:{onBoundary?:()=>vo
       if((Math.abs(x)>LIMIT.x||z<LIMIT.north||z>LIMIT.south)&&clock-lastWall>3){lastWall=clock;options.onBoundary?.();}
     }
     const floor=floorAt(p.x,p.z);if(p.y<=floor){p.y=floor;air=false;v=0;}else if(!air){air=true;v=0;}
-    player.animate(action,clock-actionStart,speed,air,holdingRod);level.time.value=clock;
-    bobber.visible=action==='wait'||action==='reel';if(bobber.visible)bobber.position.set(p.x-p.x*(.12+.52*power),.11+(falseTug?.18:.045)*Math.sin(clock*(falseTug?22:4)),p.z+(30-p.z)*(.12+.52*power));
+    if(action==='wait'&&flightStart<0)flightStart=clock;
+    player.animate(action,action==='wait'?clock-flightStart:clock-actionStart,speed,air,holdingRod);level.time.value=clock;
+    bobber.visible=action==='cast'||action==='wait'||action==='reel';line.visible=action==='wait'||action==='reel';
+    if(bobber.visible){
+      player.rodEnd.getWorldPosition(rodTip);
+      if(action==='cast')bobber.position.copy(rodTip);
+      else{
+        if(clock===flightStart)launch.copy(rodTip);
+        const reach=.12+.52*power,u=action==='wait'?Math.min(1,(clock-flightStart)/(.45+.25*power)):1;
+        water.set(p.x*(1-reach),.11+(falseTug?.18:.045)*Math.sin(clock*(falseTug?22:4)),p.z+(30-p.z)*reach);
+        const b=bobber.position.lerpVectors(launch,water,u);b.y+=4*u*(1-u)*(1+power);
+        ends.setXYZ(0,rodTip.x,rodTip.y,rodTip.z);ends.setXYZ(1,b.x,b.y,b.z);ends.needsUpdate=true;
+      }
+    }
     aim.set(p.x,p.y+1.34,p.z);const ySin=Math.sin(pitch),hCos=Math.cos(pitch);let safe=zoom;
     for(let n=.32;n<=zoom;n+=.2){const x=aim.x-Math.sin(yaw)*hCos*n,y=aim.y+ySin*n,z=aim.z-Math.cos(yaw)*hCos*n;
       if(y<ground(x,z)+.2||houses.some(h=>inside(x,z,h,.25)&&y<ground(h.x,h.z)+4.2)){safe=Math.max(.25,n-.28);break;}}
@@ -45,9 +61,9 @@ export function createWorld(canvas:HTMLCanvasElement,options:{onBoundary?:()=>vo
   }
   frame=requestAnimationFrame(tick);
   return {setHeldRod(value:boolean){holdingRod=value},look(dx:number,dy:number){yaw+=dx*.006;pitch=clamp(pitch+dy*.004,.08,1.15)},zoomBy(d:number){zoom=clamp(zoom+d,2.3,11)},setFishingCue(p:number,bite:boolean,tug:boolean,cm:number){power=p;marker.hidden=!bite;falseTug=tug;player.catchFish.scale.setScalar(clamp(cm/38,.4,2.2))},setMove(r:number,f:number,running=false){right=clamp(r,-1,1);forward=clamp(f,-1,1);run=running;},jump(){if(!air&&action==='idle'){v=7.9;air=true;}},
-    setAction(next:Action){if(action===next)return;action=next;actionStart=clock;if(['cast','wait','reel'].includes(next))player.root.rotation.y=Math.atan2(-p.x,30-p.z);},setAppearance:player.appearance,
+    setAction(next:Action){if(action===next)return;action=next;actionStart=clock;flightStart=-1;if(['cast','wait','reel'].includes(next))player.root.rotation.y=Math.atan2(-p.x,30-p.z);},setAppearance:player.appearance,
     nearby:()=>nearbyAt(p.x,p.y,p.z,opened),position:()=>({x:p.x,y:p.y,z:p.z}),setOpened(ids:Iterable<string>){opened.clear();for(const id of ids)opened.add(id);for(const [id,m] of level.chestMeshes)m.visible=!opened.has(id);},
     dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);observer.disconnect();events.abort();marker.remove();stopWorker();
-      const gs=new Set<T.BufferGeometry>(),ms=new Set<T.Material>();scene.traverse(o=>{if(o instanceof T.Mesh){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])ms.add(m);if(o instanceof T.InstancedMesh)o.dispose();}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());renderer.dispose();}
+      const gs=new Set<T.BufferGeometry>(),ms=new Set<T.Material>();scene.traverse(o=>{if(o instanceof T.Mesh||o instanceof T.Line){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])ms.add(m);if(o instanceof T.InstancedMesh)o.dispose();}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());renderer.dispose();}
   };
 }
