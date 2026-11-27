@@ -22,7 +22,6 @@ export function bindInput(view:HTMLElement,stick:HTMLElement,cast:HTMLElement,h:
  window.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing|| (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,[contenteditable]')))return;
    if(e.code==='Escape')unlock();
    if(!h.enabled()&&e.code!=='Escape')return;
-   if(e.code==='Space'&&!locked()&&e.target instanceof HTMLElement&&e.target.closest('button'))return;
    if(/^Digit[1-9]$/.test(e.code)){e.preventDefault();if(!e.repeat)h.selectSlot?.(Number(e.code.slice(-1))-1);return}
    if(shortcuts[e.code]||['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();if(e.repeat)return;keys.add(e.code);if(shortcuts[e.code])h.action(shortcuts[e.code])}},opts);
  window.addEventListener('keyup',e=>keys.delete(e.code),opts);

@@ -1,0 +1,12 @@
+import {useState} from 'preact/hooks';
+import {qualityNames,rods,type Equipment} from '@lake/shared/fishing';
+import type {Progress,Item} from '@lake/shared/progress';
+import {ItemIcon,type InventoryItem} from './index';
+const groups={all:'全部',rod:'鱼竿',bait:'鱼饵',tackle:'配件',fish:'鱼获',material:'材料'} as const;
+export function Backpack({rows,p,assign,equip}:{rows:InventoryItem[];p:Progress;assign:(id:string,index:number)=>void;equip:(id:Item)=>void}){
+ const [group,filter]=useState<keyof typeof groups>('all'),[id,select]=useState(''),[slot,target]=useState(p.hotbar!.selected);
+ const list=rows.filter(r=>group==='all'||r.kind===group),row=list.find(r=>r.id===id)??list[0];
+ const rod=rods[p.equipped.rod as Equipment['rod']];
+ return <section class="pack"><div class="filters">{(Object.keys(groups) as (keyof typeof groups)[]).map(k=><button key={k} aria-pressed={group===k} onClick={()=>filter(k)}>{groups[k]}</button>)}</div><div class="packbody"><div class="items">{list.map(r=><button key={r.id} aria-pressed={r===row} onClick={()=>select(r.id)}><ItemIcon item={r} size={38}/><strong>{r.name}</strong><small>{r.quality!==undefined?qualityNames[r.quality]+' · ':''}×{r.quantity}</small></button>)}{!list.length&&<p>还没有{group==='all'?'物品':groups[group]}。</p>}</div>{row&&<section class="detail"><ItemIcon item={row} size={54}/><h2>{row.name}</h2><small>{groups[row.kind]} · 持有 {row.quantity}{row.equipped?' · 已装备':''}</small><p>{row.detail}</p>{(row.kind==='rod'||row.kind==='bait'||row.kind==='tackle')&&<button disabled={row.equipped||(row.kind!=='rod'&&!rod?.[row.kind])} onClick={()=>equip(row.sourceId as Item)}>{row.equipped?'已装备':row.kind!=='rod'&&!rod?.[row.kind]?'需兼容鱼竿':'装备'}</button>}<label>目标槽 <select value={slot} onChange={e=>target(+e.currentTarget.value)}>{p.hotbar!.slots.map((id,i)=><option value={i}>{i+1} · {rows.find(r=>r.id===id)?.name??'空'}</option>)}</select></label><button onClick={()=>assign(row.id,slot)}>放入快捷栏 {slot+1}</button></section>}</div></section>
+}
+export function Hotbar({slots,index,pick}:{slots:(InventoryItem|undefined)[];index:number;pick:(i:number)=>void}){return <section class="hotbar" aria-label="快捷栏"><small>手持 · {slots[index]?.name??'空手'}</small>{slots.map((r,i)=><button key={i} aria-label={`槽 ${i+1}：${r?.name??'空'}`} aria-pressed={i===index} onClick={()=>pick(i)}><b>{i+1}</b>{r&&<><ItemIcon item={r} size={32}/><em>{r.quantity}</em></>}</button>)}</section>}

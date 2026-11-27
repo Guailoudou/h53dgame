@@ -10,6 +10,7 @@ export const PRICES = { quality: qualityMultipliers, special: 1.5, dropPerSale: 
 export interface FishCatch { fishId: string; kg: number; cm: number; quality: Quality }
 export interface FishRecord { count: number; maxKg: number; maxCm: number; bestQuality: Quality; firstDay: number }
 export interface Progress {
+  hotbar?: {selected:number; slots:(string|null)[]}
   version: 1; coins: number; totalCaught: number; xp?: number
   items: Partial<Record<Item, number>>; equipped: Record<Slot, Item | null>
   bag: (FishCatch & { catchId: number })[]; journal: Record<string, FishRecord>
