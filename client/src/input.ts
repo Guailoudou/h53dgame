@@ -8,11 +8,19 @@ export function bindInput(view:HTMLElement,stick:HTMLElement,cast:HTMLElement,h:
  let joy:number|undefined, mx=0,my=0, mouse:number|undefined;
  function hold(id:string,on:boolean){const prev=held.size>0; if(on)held.add(id);else held.delete(id); if(prev!==(held.size>0))h.hold(!prev)}
  function axis(x:number,y:number){const n=Math.max(1,Math.hypot(x,y));mx=x/n;my=y/n;stick.style.setProperty('--x',`${mx*29}px`);stick.style.setProperty('--y',`${-my*29}px`)}
- function reset(){const active=held.size;held.clear();keys.clear();touches.clear();mouse=joy=undefined;axis(0,0);if(active)h.cancel()}
+ const locked=()=>document.pointerLockElement===view;
+ let wantLock=false,lockFailed=!view.requestPointerLock,wasLocked=false,everLocked=false;
+ function unlock(){wantLock=false;if(locked())document.exitPointerLock()}
+ document.addEventListener('pointerlockchange',()=>{if(locked()&&(!wantLock||!h.enabled()))unlock();if(wasLocked&&!locked())reset();wasLocked=locked();everLocked||=wasLocked},opts);
+ function rejected(){if(wantLock)lockFailed=!everLocked;wantLock=false}
+ document.addEventListener('pointerlockerror',rejected,opts);
+ document.addEventListener('mousemove',e=>{if(locked()&&h.enabled())h.look(e.movementX,e.movementY)},opts);
+ function reset(){unlock();const active=held.size;held.clear();keys.clear();touches.clear();mouse=joy=undefined;axis(0,0);if(active)h.cancel()}
  window.addEventListener('blur',reset,opts);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()},opts);
  window.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing|| (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,[contenteditable]')))return;
+   if(e.code==='Escape')unlock();
    if(!h.enabled()&&e.code!=='Escape')return;
-   if(e.code==='Space'&&e.target instanceof HTMLElement&&e.target.closest('button')&&e.target!==cast)return;
+   if(e.code==='Space'&&!locked()&&e.target instanceof HTMLElement&&e.target.closest('button')&&e.target!==cast)return;
    if(e.code==='Space'||shortcuts[e.code]||['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();if(e.repeat)return;keys.add(e.code);if(e.code==='Space')hold('space',true);else if(shortcuts[e.code])h.action(shortcuts[e.code])}},opts);
  window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Space')hold('space',false)},opts);
  function joystick(e:PointerEvent){const r=stick.getBoundingClientRect();axis((e.clientX-r.left-r.width/2)/(r.width*.37),(r.top+r.height/2-e.clientY)/(r.height*.37))}
@@ -23,7 +31,9 @@ export function bindInput(view:HTMLElement,stick:HTMLElement,cast:HTMLElement,h:
  view.addEventListener('contextmenu',e=>e.preventDefault(),opts);
  view.addEventListener('wheel',e=>{if(h.enabled()){e.preventDefault();h.zoom(e.deltaY*.01)}},{...opts,passive:false});
  function press(e:PointerEvent){if(!h.enabled())return; const el=e.currentTarget as HTMLElement;
-   if(el===cast || (e.button===0&&(e.pointerType==='mouse'||h.fishing()))){if(e.button!==0)return;e.preventDefault();el.setPointerCapture(e.pointerId);hold(`p${e.pointerId}`,true);return}
+   if(el===view&&e.pointerType==='mouse'&&e.button===0&&!locked()&&!lockFailed){e.preventDefault();if(!wantLock){wantLock=true;try{view.requestPointerLock()?.catch(rejected)}catch{rejected()}}return}
+   if(el===view&&locked()&&e.button===2)return;
+   if(el===cast || (e.button===0&&(e.pointerType==='mouse'||h.fishing()))){if(e.button!==0)return;e.preventDefault();if(!locked())el.setPointerCapture(e.pointerId);hold(`p${e.pointerId}`,true);return}
    if(el===view&&(e.pointerType!=='mouse'||e.button===2)){e.preventDefault();el.setPointerCapture(e.pointerId);if(e.pointerType==='mouse')mouse=e.pointerId;else touches.set(e.pointerId,{x:e.clientX,y:e.clientY})}}
  function release(e:PointerEvent){touches.delete(e.pointerId);if(e.pointerId===mouse)mouse=undefined;if(e.type==='pointercancel'&&held.has(`p${e.pointerId}`)){reset();return} hold(`p${e.pointerId}`,false)}
  for(const el of [view,cast]){el.addEventListener('pointerdown',press,opts);for(const type of ['pointerup','pointercancel','lostpointercapture'] as const)el.addEventListener(type,release,opts)}
