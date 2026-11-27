@@ -1,0 +1,1 @@
+{"name":"@lake/shared","private":true,"type":"module","exports":{"./fishing":"./src/fishing/index.ts","./progress":"./src/progress/index.ts"}}

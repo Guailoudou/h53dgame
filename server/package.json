@@ -1,0 +1,1 @@
+{"name":"@lake/server","private":true,"type":"module","exports":"./index.ts","dependencies":{"@lake/shared":"*"}}

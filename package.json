@@ -1,0 +1,13 @@
+{
+  "name": "lake-town",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22.18"},
+  "workspaces": ["client", "server", "shared"],
+  "scripts": {
+    "dev": "vite client --host 127.0.0.1 --port 5173 --strictPort",
+    "build": "tsc --noEmit && vite build client && node scripts/check-size.mjs",
+    "preview": "vite preview client --host 127.0.0.1 --port 4173 --strictPort"
+  },
+  "devDependencies": {"vite": "^6.4.1", "typescript": "^5.9.3", "@types/three": "^0.180.0", "playwright-core": "^1.56.1"}
+}
