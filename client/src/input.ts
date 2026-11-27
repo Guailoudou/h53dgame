@@ -1,6 +1,6 @@
-export type Action = 'jump'|'sit'|'wave'|'interact'|'bag'|'journal'|'map'|'help'|'back';
+export type Action = 'previous'|'next'|'jump'|'sit'|'wave'|'interact'|'bag'|'journal'|'map'|'help'|'back';
 export interface InputHooks { enabled():boolean; fishing():boolean; hold(value:boolean):void; action(a:Action):void; look(dx:number,dy:number):void; zoom(delta:number):void; cancel():void }
-const shortcuts:Record<string,Action>={KeyE:'interact',KeyJ:'jump',KeyC:'sit',KeyV:'wave',KeyB:'bag',KeyF:'journal',KeyM:'map',KeyH:'help',Escape:'back'};
+const shortcuts:Record<string,Action>={ArrowUp:'previous',ArrowDown:'next',KeyE:'interact',KeyJ:'jump',KeyC:'sit',KeyV:'wave',KeyB:'bag',KeyF:'journal',KeyM:'map',KeyH:'help',Escape:'back'};
 /** Camera-relative movement: +x right, +y forward. Look uses CSS pixels; positive zoom pulls back. */
 export function bindInput(view:HTMLElement,stick:HTMLElement,cast:HTMLElement,h:InputHooks){
  const controller=new AbortController(), opts={signal:controller.signal};

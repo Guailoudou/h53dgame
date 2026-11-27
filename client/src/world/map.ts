@@ -32,7 +32,10 @@ export function passable(x:number,z:number,feet:number){
   return floorAt(x,z)<=feet+.32;
 }
 export function nearbyAt(x:number,y:number,z:number,opened:ReadonlySet<string>){
-  let chest:string|null=null, nearest=3.000001;
-  for(const c of chests){const distance=Math.hypot(c.x-x,c.y-y,c.z-z);if(!opened.has(c.id)&&distance<nearest){chest=c.id;nearest=distance;}}
-  return {fish:shore(x,z)>=0&&shore(x,z)<3,shop:Math.hypot(x+10,z+2.9)<3,board:Math.hypot(x-board.x,z-board.z)<3,chest};
+  const targets:{id:string;label:string;distance:number}[]=[];
+  const shopDistance=Math.hypot(x+10,z+2.9),boardDistance=Math.hypot(x-board.x,z-board.z);
+  if(shopDistance<3)targets.push({id:'shop',label:'进入商店',distance:shopDistance});
+  if(boardDistance<3)targets.push({id:'board',label:'读公告',distance:boardDistance});
+  for(const c of chests){const distance=Math.hypot(c.x-x,c.y-y,c.z-z);if(!opened.has(c.id)&&distance<=3)targets.push({id:c.id,label:`开启宝箱 ${c.id.slice(-2)}`,distance});}
+  return {fish:shore(x,z)>=0&&shore(x,z)<3,targets};
 }
