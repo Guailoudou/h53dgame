@@ -1,6 +1,6 @@
 export type Action = 'previous'|'next'|'jump'|'sit'|'wave'|'interact'|'bag'|'journal'|'map'|'help'|'back';
-export interface InputHooks { enabled():boolean; fishing():boolean; hold(value:boolean):void; action(a:Action):void; look(dx:number,dy:number):void; zoom(delta:number):void; cancel():void }
-const shortcuts:Record<string,Action>={ArrowUp:'previous',ArrowDown:'next',KeyE:'interact',KeyJ:'jump',KeyC:'sit',KeyV:'wave',KeyB:'bag',KeyF:'journal',KeyM:'map',KeyH:'help',Escape:'back'};
+export interface InputHooks { enabled():boolean; fishing():boolean; hold(value:boolean):void; action(a:Action):void; look(dx:number,dy:number):void; zoom(delta:number):void; cancel():void; selectSlot?(index:number):void; cycleSlot?(step:-1|1):void }
+const shortcuts:Record<string,Action>={ArrowUp:'previous',ArrowDown:'next',KeyF:'interact',Space:'jump',KeyC:'sit',KeyV:'wave',KeyB:'bag',KeyL:'journal',KeyM:'map',KeyH:'help',Escape:'back'};
 /** Camera-relative movement: +x right, +y forward. Look uses CSS pixels; positive zoom pulls back. */
 export function bindInput(view:HTMLElement,stick:HTMLElement,cast:HTMLElement,h:InputHooks){
  const controller=new AbortController(), opts={signal:controller.signal};
@@ -20,16 +20,17 @@ export function bindInput(view:HTMLElement,stick:HTMLElement,cast:HTMLElement,h:
  window.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing|| (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,[contenteditable]')))return;
    if(e.code==='Escape')unlock();
    if(!h.enabled()&&e.code!=='Escape')return;
-   if(e.code==='Space'&&!locked()&&e.target instanceof HTMLElement&&e.target.closest('button')&&e.target!==cast)return;
-   if(e.code==='Space'||shortcuts[e.code]||['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();if(e.repeat)return;keys.add(e.code);if(e.code==='Space')hold('space',true);else if(shortcuts[e.code])h.action(shortcuts[e.code])}},opts);
- window.addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Space')hold('space',false)},opts);
+   if(e.code==='Space'&&!locked()&&e.target instanceof HTMLElement&&e.target.closest('button'))return;
+   if(/^Digit[1-9]$/.test(e.code)){e.preventDefault();if(!e.repeat)h.selectSlot?.(Number(e.code.slice(-1))-1);return}
+   if(shortcuts[e.code]||['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();if(e.repeat)return;keys.add(e.code);if(shortcuts[e.code])h.action(shortcuts[e.code])}},opts);
+ window.addEventListener('keyup',e=>keys.delete(e.code),opts);
  function joystick(e:PointerEvent){const r=stick.getBoundingClientRect();axis((e.clientX-r.left-r.width/2)/(r.width*.37),(r.top+r.height/2-e.clientY)/(r.height*.37))}
  stick.addEventListener('pointerdown',e=>{if(!h.enabled()||joy!==undefined)return;e.preventDefault();joy=e.pointerId;stick.setPointerCapture(joy);joystick(e)},opts);
  stick.addEventListener('pointermove',e=>{if(e.pointerId===joy)joystick(e)},opts);
  stick.addEventListener('lostpointercapture',e=>{if(e.pointerId===joy){joy=undefined;axis(0,0)}},opts);
  function span(){const [a,b]=touches.values();return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0}
  view.addEventListener('contextmenu',e=>e.preventDefault(),opts);
- view.addEventListener('wheel',e=>{if(h.enabled()){e.preventDefault();h.zoom(e.deltaY*.01)}},{...opts,passive:false});
+ view.addEventListener('wheel',e=>{if(!h.enabled()||!e.deltaY||e.metaKey||e.altKey)return;e.preventDefault();if(e.ctrlKey)h.zoom(e.deltaY*.01);else h.cycleSlot?.(e.deltaY>0?1:-1)},{...opts,passive:false});
  function press(e:PointerEvent){if(!h.enabled())return; const el=e.currentTarget as HTMLElement;
    if(el===view&&e.pointerType==='mouse'&&e.button===0&&!locked()&&!lockFailed){e.preventDefault();if(!wantLock){wantLock=true;try{view.requestPointerLock()?.catch(rejected)}catch{rejected()}}return}
    if(el===view&&locked()&&e.button===2)return;
