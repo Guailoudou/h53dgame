@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>摸鱼农场 · 方案总览 v0.32</title>
+<style>
+:root{
+  --bg:#f4f1e8; --panel:#fffdf7; --text:#2d2a24; --muted:#857d6e; --border:#e4dccb;
+  --lake:#6fb3d9; --grass:#9cc77a; --wood:#c89b6a; --gold:#e8b23a; --accent:#3f8f6b; --pink:#e88a8a; --purple:#9b86d1;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#1d1c19;--panel:#272520;--text:#ece6d8;--muted:#a39b8b;--border:#3a372f;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+header{padding:28px 20px 12px;text-align:center}
+header h1{margin:0;font-size:28px}
+header p{margin:6px 0 0;color:var(--muted)}
+.tags{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}
+.tag{padding:3px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--border);font-size:13px}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--border);display:flex;overflow-x:auto;gap:4px;padding:8px 12px;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{flex:none;border:0;background:transparent;color:var(--muted);padding:8px 14px;border-radius:999px;font:inherit;cursor:pointer}
+nav button.on{background:var(--accent);color:#fff}
+main{max-width:1080px;margin:0 auto;padding:16px}
+section{display:none}
+section.on{display:block;animation:f .25s}
+@keyframes f{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+h2{font-size:20px;margin:18px 0 10px}
+h3{margin:0 0 6px;font-size:16px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px 16px}
+.card p,.card ul{margin:4px 0;color:var(--text)}
+.card ul{padding-left:18px}
+.card li{margin:2px 0}
+.muted{color:var(--muted);font-size:13px}
+.big{font-size:30px;line-height:1}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--border);margin-left:6px;vertical-align:middle}
+.no{background:#f3d6d6;color:#8a3b3b}
+.yes{background:#d5ecd9;color:#2e6b40}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+.flow span{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:6px 10px}
+.flow i{color:var(--muted);font-style:normal}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted);font-weight:500}
+.mapwrap{display:grid;gap:12px;grid-template-columns:1fr}
+@media(min-width:820px){.mapwrap{grid-template-columns:1.4fr 1fr}}
+svg text{font-family:inherit}
+.zone{cursor:pointer;transition:opacity .2s}
+.zone.dim{opacity:.18}
+.slider{display:flex;align-items:center;gap:10px;margin:8px 0}
+.slider input{flex:1}
+.bar{display:flex;height:28px;border-radius:8px;overflow:hidden;margin:8px 0}
+.bar div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;white-space:nowrap;overflow:hidden}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:13px}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+.stack{display:flex;flex-direction:column;gap:6px}
+.layer{border-radius:12px;padding:10px 14px;border:1px solid var(--border);background:var(--panel)}
+.layer small{color:var(--muted)}
+.arrow{text-align:center;color:var(--muted);font-size:13px}
+.fish{display:flex;gap:8px;flex-wrap:wrap}
+.fish div{flex:1;min-width:90px;text-align:center;border-radius:12px;padding:10px;border:2px solid}
+.ach{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.ach div{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px}
+.ach b{display:block}
+.toast{background:#2d2a24;color:#fff;border-radius:12px;padding:10px 14px;display:inline-block;font-size:14px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎣 摸鱼农场 <span class="badge">设计 v0.32</span></h1>
+  <p>和朋友一起玩的 3D 休闲社交游戏 · 浏览器打开就能玩 · 手机电脑都行</p>
+  <div class="tags">
+    <span class="tag">3D 低多边形</span><span class="tag">拟人小动物</span><span class="tag">背后视角</span>
+    <span class="tag">一张连续大地图</span><span class="tag">多人在线</span><span class="tag">只有金币一种货币</span><span class="tag">可装到桌面/手机</span>
+  </div>
+</header>
+
+<nav id="nav">
+  <button data-t="overview" class="on">总览</button>
+  <button data-t="map">地图</button>
+  <button data-t="play">玩法</button>
+  <button data-t="social">社交</button>
+  <button data-t="npc">鸽子邮差</button>
+  <button data-t="econ">金币</button>
+  <button data-t="ach">成就</button>
+  <button data-t="tech">技术</button>
+  <button data-t="rules">不做什么</button>
+</nav>
+
+<main>
+
+<!-- 总览 -->
+<section id="overview" class="on">
+  <h2>一句话</h2>
+  <div class="card"><p>在同一张地图上安家，白天钓鱼种田、顺手偷朋友的菜，钓累了去广场打 UNO、围着篝火玩海龟汤；钓到大鱼举过头顶，全服都看得到。</p></div>
+
+  <h2>一天怎么玩</h2>
+  <div class="flow">
+    <span>上线</span><i>→</i><span>看看谁偷了我的菜 🥬</span><i>→</i><span>去湖边钓鱼 🎣</span><i>→</i><span>举鱼炫耀 🐟</span><i>→</i><span>卖鱼换金币 🪙</span><i>→</i><span>广场打 UNO 🃏</span><i>→</i><span>篝火边海龟汤 🔥</span>
+  </div>
+
+  <h2>核心支柱</h2>
+  <div class="grid">
+    <div class="card"><div class="big">👥</div><h3>多人社交为主</h3><p>大家住在一起、碰面就能互动，玩法都围绕"和朋友一起"。</p></div>
+    <div class="card"><div class="big">🎣</div><h3>钓鱼是手感核心</h3><p>参考星露谷：抛竿蓄力、竖条追鱼小游戏，鱼有大小、重量和品质。</p></div>
+    <div class="card"><div class="big">🥬</div><h3>种田与偷菜</h3><p>作物按现实时间生长，可以翻篱笆偷，每格最多被偷 30%。</p></div>
+    <div class="card"><div class="big">🏡</div><h3>能改造的世界</h3><p>地形平滑、房子用吸附部件拼，不要方块风格。</p></div>
+    <div class="card"><div class="big">🏆</div><h3>好玩的成就</h3><p>多、搞笑、一半隐藏，解锁时强制全服广播。</p></div>
+    <div class="card"><div class="big">🐟</div><h3>摸鱼友好</h3><p>低画质、默认静音、单局短，上班也能偷偷玩。</p></div>
+  </div>
+
+  <h2>关键数字</h2>
+  <div class="grid">
+    <div class="card"><div class="big">512m</div><p class="muted">地图边长，8×8 个区块，从一头走到另一头约 2 分钟</p></div>
+    <div class="card"><div class="big">40 人</div><p class="muted">同屏最多显示的人数</p></div>
+    <div class="card"><div class="big">24m</div><p class="muted">每户宅基地的边长</p></div>
+    <div class="card"><div class="big">500 人</div><p class="muted">架构按这个规模设计（不压测）</p></div>
+  </div>
+</section>
+
+<!-- 地图 -->
+<section id="map">
+  <h2>世界地图 · 随版本逐步开放</h2>
+  <p class="muted">拖动滑块看每一版开放到哪里。点地图上的区域可以看介绍。</p>
+  <div class="slider"><span>第</span><input type="range" id="ver" min="1" max="8" value="8"><span id="verlbl">8 版</span></div>
+  <div class="mapwrap">
+    <div class="card" style="padding:8px">
+      <svg viewBox="0 0 520 420" width="100%" id="svgmap">
+        <rect x="0" y="0" width="520" height="420" rx="14" fill="#cfe3c0"/>
+        <g class="zone" data-v="7" data-n="外圈荒野" data-d="可以申领扩地；全服共建「修通去海边的路」"><rect x="6" y="6" width="508" height="408" rx="12" fill="#b9c99a" stroke="#8fa070" stroke-dasharray="6 4"/><text x="20" y="28" font-size="13" fill="#5d6b44">外圈荒野</text></g>
+        <g class="zone" data-v="5" data-n="北山矿区" data-d="挖矿、采石；以后开温泉"><path d="M150 40 L210 60 L260 34 L320 64 L380 44 L400 100 L130 100 Z" fill="#a39a8c"/><text x="235" y="88" font-size="13" fill="#fff">北山矿区 ⛰️</text></g>
+        <g class="zone" data-v="5" data-n="森林" data-d="砍树、采集、森林钓点"><rect x="40" y="110" width="90" height="110" rx="20" fill="#5f9a54"/><text x="58" y="168" font-size="13" fill="#fff">森林 🌲</text></g>
+        <g class="zone" data-v="3" data-n="西林住宅区" data-d="森林木屋风格，20 块宅基地"><rect x="40" y="228" width="100" height="70" rx="10" fill="#d7b48a"/><text x="52" y="268" font-size="13" fill="#5b3f22">西林住宅区 🏠</text></g>
+        <g class="zone" data-v="1" data-n="小镇中心" data-d="广场、商店、博物馆、公告板、传送点"><rect x="190" y="120" width="140" height="90" rx="14" fill="#f0d9a8" stroke="#c9a868"/><text x="222" y="170" font-size="14" fill="#5b3f22">小镇中心 🏛️</text></g>
+        <g class="zone" data-v="2" data-n="棋牌角" data-d="五子棋、UNO 桌，可围观"><rect x="334" y="130" width="54" height="40" rx="8" fill="#e8a3a3"/><text x="338" y="155" font-size="11" fill="#fff">棋牌角🃏</text></g>
+        <g class="zone" data-v="6" data-n="星夜集市街" data-d="茶座、第二堆篝火、舞池、音乐角、占卜台"><rect x="190" y="100" width="140" height="18" rx="6" fill="#9b86d1"/><text x="215" y="113" font-size="11" fill="#fff">星夜集市街 ✨</text></g>
+        <g class="zone" data-v="4" data-n="河流 + 东河住宅区 + 草场" data-d="河边钓点、放牧草地、牧场商店"><path d="M400 110 C420 180 380 240 430 320" stroke="#6fb3d9" stroke-width="14" fill="none"/><rect x="430" y="140" width="76" height="70" rx="10" fill="#d7b48a"/><text x="436" y="180" font-size="12" fill="#5b3f22">东河住宅区</text><rect x="430" y="220" width="76" height="50" rx="10" fill="#a6d38a"/><text x="440" y="250" font-size="12" fill="#3a5c26">草场 🐄</text></g>
+        <g class="zone" data-v="1" data-n="大湖" data-d="主钓点，第 1 版就开放"><ellipse cx="260" cy="280" rx="110" ry="62" fill="#6fb3d9"/><text x="228" y="300" font-size="14" fill="#fff">大湖 🎣</text></g>
+        <g class="zone" data-v="2" data-n="湖心岛 + 湖边篝火" data-d="坐船去岛上钓鱼；篝火边玩海龟汤、谁是卧底"><ellipse cx="262" cy="268" rx="22" ry="12" fill="#d9c78f"/><circle cx="200" cy="222" r="9" fill="#f08a3a"/><text x="150" y="226" font-size="11" fill="#7a3b10">篝火🔥</text></g>
+        <g class="zone" data-v="3" data-n="南湖住宅区" data-d="湖边风格，20 块宅基地"><rect x="180" y="348" width="120" height="50" rx="10" fill="#d7b48a"/><text x="196" y="378" font-size="13" fill="#5b3f22">南湖住宅区 🏠</text></g>
+        <g class="zone" data-v="8" data-n="海边住宅区 + 码头" data-d="海钓；冬天大湖结冰可以冰钓"><path d="M340 340 L514 330 L514 414 L320 414 Z" fill="#4f93c4"/><rect x="350" y="350" width="80" height="36" rx="8" fill="#e6d3a3"/><text x="356" y="373" font-size="12" fill="#5b3f22">海边住宅区</text><text x="446" y="396" font-size="12" fill="#fff">码头 ⚓</text></g>
+      </svg>
+      <div class="legend" style="padding:4px 8px"><span><b style="background:#d7b48a"></b>住宅区</span><span><b style="background:#6fb3d9"></b>水域</span><span>没开放的区域只显示远景轮廓，用断桥、倒树挡路</span></div>
+    </div>
+    <div class="stack">
+      <div class="card" id="zoneinfo"><h3>点击地图上的区域</h3><p class="muted">看它在第几版开放、能干什么。</p></div>
+      <div class="card">
+        <h3>各版开放的区域</h3>
+        <table id="vtable">
+          <tr><td>1</td><td>小镇中心 + 大湖</td></tr>
+          <tr><td>2</td><td>棋牌角、湖边篝火、湖心岛</td></tr>
+          <tr><td>3</td><td>南湖、西林住宅区</td></tr>
+          <tr><td>4</td><td>河流、东河住宅区、草场</td></tr>
+          <tr><td>5</td><td>森林、北山矿区</td></tr>
+          <tr><td>6</td><td>星夜集市街</td></tr>
+          <tr><td>7</td><td>外圈荒野（共建修路）</td></tr>
+          <tr><td>8</td><td>海边住宅区 + 码头</td></tr>
+          <tr><td>之后</td><td>温泉、深海、更多小岛</td></tr>
+        </table>
+      </div>
+      <div class="card"><h3>开放那天</h3><p>全服广播，云雾散开；第一个走进去的人名字刻上<b>先驱者之墙</b>。个人大地图走过才点亮，爬上观景点能点亮整块并解锁传送。</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 玩法 -->
+<section id="play">
+  <h2>钓鱼（参考星露谷）</h2>
+  <div class="flow"><span>蓄力抛竿</span><i>→</i><span>等咬钩 2～12 秒</span><i>→</i><span>竖条追鱼小游戏</span><i>→</i><span>上鱼：大小 / 重量 / 品质</span><i>→</i><span>举过头顶 or 卖掉</span></div>
+  <div class="fish">
+    <div style="border-color:#bbb">普通<br><b>×1</b></div>
+    <div style="border-color:#7bc47f">优良<br><b>×1.25</b></div>
+    <div style="border-color:#6aa7e0">稀有<br><b>×1.5</b></div>
+    <div style="border-color:#e8b23a">传说<br><b>×2</b></div>
+  </div>
+  <p class="muted">小游戏在本地跑，手感不受网络影响；服务器事后回放校验，防作弊。每条鱼都要自己钓，没有挂机钓鱼。</p>
+
+  <h2>其他玩法</h2>
+  <div class="grid">
+    <div class="card"><h3>🥬 种田与偷菜</h3><ul><li>作物按现实时间长</li><li>翻篱笆偷，每格最多被偷 30%</li><li>每天最多偷 20 块地</li><li>看门狗会叫，被抓要赔给主人</li><li>偷完可以留张作案纸条</li></ul></div>
+    <div class="card"><h3>🐄 畜牧</h3><ul><li>鸡鸭牛羊猪蜂猫，只产出不宰杀</li><li>喂食涨好感，产出变好</li><li>可以偷产物，也能用饲料把整只动物引走</li><li>每天最多偷 2 只，48 小时内主人可认领、可半路截回</li></ul></div>
+    <div class="card"><h3>🃏 小游戏广场</h3><ul><li>五子棋、UNO，入座就开，可以围观</li><li>可选"彩头"：输家给赢家金币，默认 0，最多 500</li><li>系统不抽成</li></ul></div>
+    <div class="card"><h3>🔥 篝火</h3><ul><li>海龟汤、成语接龙、谁是卧底、故事接龙</li><li>2 人坐下就能开，可旁观</li><li>篝火主持人按规则主持</li></ul></div>
+    <div class="card"><h3>🔨 采集与合成</h3><ul><li>公共的树、石头、矿脉会刷新</li><li>加工站按现实时间产出</li><li>工作台做工具、部件、家具</li></ul></div>
+    <div class="card"><h3>🏡 改造地图</h3><ul><li>自家地：锄、铲、挖池塘</li><li>房子用 2m 吸附部件拼装</li><li>公共地：提案 → 捐材料 → 投票 → 施工</li><li>荒野可以申领</li></ul></div>
+    <div class="card"><h3>🍂 四季</h3><ul><li>现实 2 周一季</li><li>每季专属鱼和作物，冬天冰钓</li><li>博物馆、图鉴、钓鱼大赛</li></ul></div>
+    <div class="card"><h3>📦 地图宝箱</h3><ul><li>藏在屋顶、桥下、瀑布后、树冠等刁钻地方</li><li>每人每个只能开一次，开过就从自己画面里消失</li><li>材料 + 金币；木箱 / 铁箱 / 金箱，越难找越值钱</li><li>大地图不标位置，只显示"已开 x / y"</li></ul></div>
+    <div class="card"><h3>💤 摸鱼功能</h3><ul><li>低画质 / 低流量模式</li><li>不做任何挂机收益</li></ul></div>
+  </div>
+</section>
+
+<!-- 社交 -->
+<section id="social">
+  <h2>社交（参考星布谷地）</h2>
+  <div class="grid">
+    <div class="card"><h3>💬 聊天</h3><ul><li>附近（20m，默认）/ 全服</li><li>头顶说话气泡</li><li>私聊、悄悄话（旁人只看到"…"）</li><li>不做语音</li></ul></div>
+    <div class="card"><h3>✨ 友谊之光</h3><ul><li>互动越多越亮，不来往会变暗</li><li>挚友最多 8 个</li></ul></div>
+    <div class="card"><h3>🤝 碰面交易</h3><ul><li>没有摊位和市场</li><li>5m 内点名片发起，双方锁定确认</li><li>可以举牌叫卖，手续费 3%</li></ul></div>
+    <div class="card"><h3>🙌 双人动作与合照</h3><ul><li>牵手、击掌、拥抱、背着走、一起坐</li><li>合照相机</li></ul></div>
+    <div class="card"><h3>📮 信箱与漂流瓶</h3><ul><li>串门留言、作案纸条</li><li>钓鱼可能钓到匿名漂流瓶</li></ul></div>
+    <div class="card"><h3>🎉 派对与社团</h3><ul><li>在自家开派对</li><li>社团一起做共建项目</li><li>小镇日报</li></ul></div>
+  </div>
+</section>
+
+<!-- NPC -->
+<section id="npc">
+  <h2>🕊️ 鸽子邮差：唯一的 AI NPC</h2>
+  <p class="muted">为了控制成本，先只给鸽子 AI，其他 NPC（老龟、流浪画师、篝火主持人、镇长）用固定台词，但都会按算法到处走。</p>
+  <div class="grid">
+    <div class="card"><h3>人格</h3><p>人设卡写性格数值（外向、好奇、话多、嘴严、爱八卦、耐心）、说话风格、喜好、小秘密、心情。</p></div>
+    <div class="card"><h3>行动</h3><p>由服务器算法决定去哪、做什么，只在自己的活动范围里走动。玩家院子默认不进，主人可以开"欢迎串门"。</p></div>
+    <div class="card"><h3>说话</h3><p>只听附近的话。点名或单独在它身边说话一定回；几个人聊到相关话题时会凑过来插话，说一句"别插嘴"它就 10 分钟不搭腔。每句不超过 40 字。</p></div>
+    <div class="card"><h3>记忆</h3><p>镇上大事、对每个玩家的记事、印象和熟悉度、日记。对每个玩家最多记 30 条，琐事 7 天就忘，大事不忘。</p></div>
+  </div>
+  <h2>八卦与保密</h2>
+  <table>
+    <tr><th>你怎么说的</th><th>鸽子会怎么做</th></tr>
+    <tr><td>正常聊天</td><td>可以转述给别人，带出处："听小熊说……"</td></tr>
+    <tr><td>用悄悄话说 / 说了"保密" / 事后说"刚才那些别说出去"</td><td><span class="badge no">只对你一个人说</span>，而且只在 20m 内只有你在的时候提</td></tr>
+    <tr><td>私聊、全服聊天</td><td>完全不进它的记忆</td></tr>
+    <tr><td>说"忘了我"</td><td>清掉它关于你的所有记忆</td></tr>
+  </table>
+  <p class="muted">鸽子一天大约调用模型几百到一千多次。以后可以给其他 NPC 逐个开放 AI。</p>
+</section>
+
+<!-- 经济 -->
+<section id="econ">
+  <h2>金币从哪来（系统产出占比）</h2>
+  <div class="bar">
+    <div style="width:50%;background:#4f93c4">卖鱼 50%</div>
+    <div style="width:20%;background:#7bb35a">卖菜 20%</div>
+    <div style="width:10%;background:#c89b6a">畜产 10%</div>
+    <div style="width:15%;background:#9b86d1">材料与自制品 15%</div>
+    <div style="width:5%;background:#e8b23a">宝</div>
+  </div>
+  <div class="legend"><span><b style="background:#e8b23a"></b>宝箱宝藏 5%（地图宝箱每人每个一次）</span><span>另外：比赛前 3 名、新手送 500、赞助送 2000</span></div>
+
+  <h2>玩家之间转手（不新增金币）</h2>
+  <div class="grid">
+    <div class="card"><h3>🤝 交易</h3><p>手续费 3%，这部分金币直接消失。</p></div>
+    <div class="card"><h3>🃏 彩头</h3><p>输家直接给赢家，系统不抽成。</p></div>
+    <div class="card"><h3>🚨 抓小偷罚款</h3><p>直接给被偷的主人。</p></div>
+  </div>
+
+  <h2>赚多少</h2>
+  <div class="grid">
+    <div class="card"><div class="big">2000～3000</div><p class="muted">认真玩 1 小时</p></div>
+    <div class="card"><div class="big">0</div><p class="muted">挂机收益（不做）</p></div>
+  </div>
+
+  <h2>赞助（只为分担服务器和 AI 费用）</h2>
+  <div class="grid">
+    <div class="card"><h3>能拿到</h3><ul><li>每次送 2000 金币（每月最多一次）</li><li>当月专属表情，拿到后永久可用</li><li>鸽子聊天次数：10/30/50 元 → 每天 150/300/500 次（不赞助每天 50 次）</li><li>命名权、感谢墙</li></ul></div>
+    <div class="card"><h3>不做</h3><ul><li>不卖衣服、不卖数值</li><li>不显示赞助金额</li><li>没有充值买金币</li></ul></div>
+  </div>
+</section>
+
+<!-- 成就 -->
+<section id="ach">
+  <h2>成就：多、搞笑、一半隐藏</h2>
+  <p>解锁时<b>强制全服广播</b>，不能关闭；1 分钟内连续解锁的合并成一条。奖励只有称号、徽章、小特效和装饰，不送金币。</p>
+  <div class="toast">📣 全服：小熊解锁了隐藏成就「空军一号」——连续 20 竿一条没钓到</div>
+  <h2>举几个例子</h2>
+  <div class="ach">
+    <div><b>空军一号</b><span class="muted">钓鱼</span></div>
+    <div><b>原地发呆</b><span class="muted">站着 5 分钟什么都不干</span></div>
+    <div><b>带薪摸鱼</b><span class="muted">工作时间累计在线 100 小时</span></div>
+    <div><b>输光裤衩</b><span class="muted">彩头输光</span></div>
+    <div><b>赢麻了</b><span class="muted">小游戏</span></div>
+    <div><b>罚款大户</b><span class="muted">偷菜被抓</span></div>
+    <div><b>百万富翁</b><span class="muted">金币</span></div>
+    <div><b>月光族</b><span class="muted">金币</span></div>
+    <div><b>路痴</b><span class="muted">探索</span></div>
+    <div><b>开荒者</b><span class="muted">第一个进新区域</span></div>
+  </div>
+  <p class="muted">全服首杀刻在博物馆，比如"第一个拥有 100 万金币"。</p>
+</section>
+
+<!-- 技术 -->
+<section id="tech">
+  <h2>整体结构</h2>
+  <div class="stack">
+    <div class="layer"><b>📱 玩家设备</b>　手机 / 电脑浏览器，或安装到桌面的 PWA<br><small>Three.js 渲染 · Preact 界面 · Worker 生成地形</small></div>
+    <div class="layer" style="margin-left:16px"><b>💾 本地缓存</b><br><small>程序和资源包 → Cache Storage（按区域分包）｜地图区块 → IndexedDB（带版本号，只下载变化的部分）｜账号和金币不缓存</small></div>
+    <div class="arrow">⇅ WebSocket 10Hz（附近 40 人）＋ HTTPS 拉资源</div>
+    <div class="layer"><b>🖥️ 服务器</b>　Nginx（HTTPS、静态资源）＋ Colyseus 单进程（Node.js）<br><small>服务端说了算 · 只同步你附近的区块和人 · 钓鱼结果回放校验</small></div>
+    <div class="arrow">⇅</div>
+    <div class="layer"><b>🗄️ PostgreSQL</b><br><small>账号、背包、金币流水、地图改动、NPC 记忆 · 每天自动备份 · 永不删档</small></div>
+    <div class="arrow">⇢</div>
+    <div class="layer"><b>🤖 大模型接口</b><br><small>只给鸽子邮差说话用</small></div>
+  </div>
+
+  <h2>技术选型</h2>
+  <table>
+    <tr><th>部分</th><th>用什么</th></tr>
+    <tr><td>3D 渲染</td><td>Three.js + TypeScript（WebGL2）</td></tr>
+    <tr><td>构建 / 界面</td><td>Vite / Preact</td></tr>
+    <tr><td>联机</td><td>Colyseus，先单进程，暂不用 Redis</td></tr>
+    <tr><td>数据库</td><td>PostgreSQL</td></tr>
+    <tr><td>模型资源</td><td>glTF + Draco + KTX2 压缩</td></tr>
+    <tr><td>PWA</td><td>vite-plugin-pwa + idb</td></tr>
+    <tr><td>部署</td><td>交付 Docker Compose，部署由你负责；需要域名 + HTTPS</td></tr>
+    <tr><td>手机</td><td>只支持横屏，竖着拿提示"请横过来"</td></tr>
+  </table>
+
+  <h2>地图怎么存</h2>
+  <div class="grid">
+    <div class="card"><h3>区块</h3><p>32m × 32m 一块，存地形高度、地表、水面、建筑部件、摆件。</p></div>
+    <div class="card"><h3>两层</h3><p>基础层（版本自带）＋ 改动层（玩家改的），客户端只拉改动。</p></div>
+    <div class="card"><h3>视距</h3><p>手机约 100m，电脑约 200m，远处用雾和简化轮廓。</p></div>
+  </div>
+
+  <h2>加载与缓存目标</h2>
+  <div class="grid">
+    <div class="card"><div class="big">≤ 5MB</div><p class="muted">第一次打开的下载量</p></div>
+    <div class="card"><div class="big">≤ 300MB</div><p class="muted">本地缓存总量</p></div>
+    <div class="card"><div class="big">≈ 0</div><p class="muted">第二次打开基本不用下载</p></div>
+    <div class="card"><div class="big">30fps</div><p class="muted">中端手机的帧率目标</p></div>
+  </div>
+</section>
+
+<!-- 不做 -->
+<section id="rules">
+  <h2>明确不做的</h2>
+  <div class="grid">
+    <div class="card"><span class="badge no">不做</span><h3>任务 / 签到 / 挂机收益</h3><p>没有每日任务、在线奖励、挂机或离线收益。</p></div>
+    <div class="card"><span class="badge no">不做</span><h3>摊位和市场</h3><p>碰面就能交易。</p></div>
+    <div class="card"><span class="badge no">不做</span><h3>开放时间</h3><p>所有区域全天开放。</p></div>
+    <div class="card"><span class="badge no">不做</span><h3>语音</h3><p>只有文字聊天和气泡。</p></div>
+    <div class="card"><span class="badge no">不做</span><h3>押金 / 赢家通吃</h3><p>只有可选彩头。</p></div>
+    <div class="card"><span class="badge no">不做</span><h3>卖衣服 / 卖数值</h3><p>收费只为分担费用。</p></div>
+    <div class="card"><span class="badge no">不做</span><h3>方块画风</h3><p>平滑地形加吸附建筑。</p></div>
+    <div class="card"><span class="badge no">不做</span><h3>公开上线</h3><p>只给朋友玩。</p></div>
+  </div>
+  <h2>一定要有的</h2>
+  <div class="grid">
+    <div class="card"><span class="badge yes">坚持</span><h3>每一版都能玩</h3><p>没有"只能看"的技术版本。</p></div>
+    <div class="card"><span class="badge yes">坚持</span><h3>永不删档</h3><p>第 1 版钓的鱼一直留着。</p></div>
+    <div class="card"><span class="badge yes">坚持</span><h3>只有一种货币</h3><p>金币。</p></div>
+  </div>
+</section>
+
+</main>
+<footer>设计文档 v0.32 · 详细内容见 docs/ 目录下各分类文件</footer>
+
+<script>
+const nav=document.getElementById('nav');
+nav.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  nav.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===b.dataset.t));
+  window.scrollTo({top:0,behavior:'smooth'});
+});
+const ver=document.getElementById('ver'),lbl=document.getElementById('verlbl');
+const zones=[...document.querySelectorAll('.zone')];
+const rows=[...document.querySelectorAll('#vtable tr')];
+function upd(){
+  const v=+ver.value;lbl.textContent=v+' 版';
+  zones.forEach(z=>z.classList.toggle('dim',+z.dataset.v>v));
+  rows.forEach((r,i)=>r.style.opacity=(i<v)?1:.35);
+}
+ver.addEventListener('input',upd);upd();
+const info=document.getElementById('zoneinfo');
+zones.forEach(z=>z.addEventListener('click',e=>{
+  e.stopPropagation();
+  info.innerHTML=`<h3>${z.dataset.n}</h3><p><span class="badge">第 ${z.dataset.v} 版开放</span></p><p>${z.dataset.d}</p>`;
+}));
+</script>
+</body>
+</html>
