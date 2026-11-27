@@ -25,5 +25,10 @@ pnpm-debug.log*
 data/
 backups/
 
+# 一次性验证脚本（验证后删除，不进提交历史）
+*.test.*
+*.spec.*
+.smoke/
+
 # Cteno 本地工作状态（记忆、会话）
 .cteno/
