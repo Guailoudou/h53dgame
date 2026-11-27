@@ -23,5 +23,5 @@ export function avatar(){
     if(rod.visible){arms[1].rotation.x=action==='cast'?-2+.9*Math.cos(Math.min(t/.65,1)*Math.PI):action==='reel'?-1.85+.18*Math.sin(t*12):-1.65;rod.rotation.x=-.40;}
     if(action==='show')arms.forEach((a,i)=>a.rotation.set(-2.78,0,i?-.24:.24));if(action==='wave')arms[1].rotation.set(-2.65,0,.4*Math.sin(t*9));
   }
-  return {root,appearance,animate};
+  return {root,appearance,animate,catchFish};
 }

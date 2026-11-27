@@ -23,7 +23,7 @@ const nat = (v: unknown): v is number => typeof v === 'number' && Number.isSafeI
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
 const validId = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && !(v in Object.prototype)
 const quality = (v: unknown): v is Quality => nat(v) && v < 4
-export function fishingLevel(p: Progress) { return Math.min(10, 1 + Math.floor(p.totalCaught / 5)) }
+export function fishingLevel(p: Progress) { return Math.min(10, 1 + Math.floor((p.xp ?? p.totalCaught*30) / 150)) }
 export function buyItem(p: Progress, id: Item): boolean {
   if (!Object.hasOwn(SHOP, id)) return false
   const item = SHOP[id], count = p.items[id] ?? 0
@@ -52,9 +52,11 @@ export function consumeBait(p: Progress): Item | null {
   return id
 }
 /** day 是从 Unix epoch 起的整天数，由集成层统一提供。品质已含完美升档。 */
-export function recordCatch(p: Progress, fish: FishCatch, day: number) {
+export function recordCatch(p: Progress, fish: FishCatch, day: number, xp = 30) {
+  if (!nat(xp)) throw new RangeError('经验无效')
   if (!validId(fish.fishId) || !positive(fish.kg) || !positive(fish.cm) || !quality(fish.quality) || !nat(day)) throw new RangeError('鱼获或日期无效')
   const old = p.journal[fish.fishId], newRecord = !old || fish.kg > old.maxKg
+  p.xp = (p.xp ?? p.totalCaught*30) + xp
   const catchId = ++p.totalCaught
   p.bag.push({ ...fish, catchId })
   p.journal[fish.fishId] = { count: (old?.count ?? 0) + 1, maxKg: Math.max(old?.maxKg ?? 0, fish.kg), maxCm: Math.max(old?.maxCm ?? 0, fish.cm), bestQuality: Math.max(old?.bestQuality ?? 0, fish.quality) as Quality, firstDay: old?.firstDay ?? day }
@@ -91,7 +93,7 @@ export const SAVE_KEY = 'moyu.progress.v1'
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const counts = (v: unknown) => object(v) && Object.entries(v).every(([k,n]) => validId(k) && nat(n))
 function validProgress(v: unknown): v is Progress {
-  if (!object(v) || v.version !== 1 || !nat(v.coins) || !nat(v.totalCaught)) return false
+  if (!object(v) || v.version !== 1 || !nat(v.coins) || !nat(v.totalCaught) || (v.xp !== undefined && !nat(v.xp))) return false
   const { items, equipped, bag, journal, market, opened, materials, totalCaught } = v
   if (!object(items) || !counts(items) || !Object.keys(items).every(k => Object.hasOwn(SHOP,k)) || !object(equipped)) return false
   for (const slot of ['rod','bait','tackle'] as const) {
