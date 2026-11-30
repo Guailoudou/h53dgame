@@ -129,7 +129,7 @@ export function sellFish(p: Progress, catchId: number, offer: MarketOffer): numb
   return price
 }
 export * from './chests.ts'
-import { CHESTS } from './chests.ts'
+import { CHESTS, LEGACY_CHEST } from './chests.ts'
 
 export interface ProgressStorage { getItem(key: string): string | null; setItem(key: string, value: string): void }
 export const SAVE_KEY = 'moyu.progress.v1'
@@ -164,6 +164,7 @@ export function loadProgress(storage: ProgressStorage, key = SAVE_KEY): Progress
   const raw = storage.getItem(key)
   if (raw === null) return newProgress()
   const data: unknown = JSON.parse(raw)
+  if (object(data) && Array.isArray(data.opened)) data.opened = data.opened.filter(id => !(typeof id === 'string' && LEGACY_CHEST.test(id)))
   if (!validProgress(data)) throw new Error('存档损坏或版本不支持')
   return data
 }
