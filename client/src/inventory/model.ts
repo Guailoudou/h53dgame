@@ -6,7 +6,7 @@ export interface InventoryItem {
   id: string; kind: InventoryKind; sourceId: string; name: string; quantity: number;
   detail: string; equipped?: boolean; catchId?: number; quality?: Quality;
 }
-const gearDetail: Record<Item,string> = {
+export const gearDetail: Record<Item,string> = {
   bamboo:'轻便的入门鱼竿，不能安装鱼饵或配件。', fiberglass:'可安装鱼饵，不能安装配件。', iridium:'可同时安装鱼饵和配件。',
   worm:'缩短咬钩等待。', grub:'缩短咬钩等待，偏向底栖鱼。', fly:'缩短咬钩等待，偏向浮游鱼。',
   cork:'扩大遛鱼时的捕获区。', barbed:'帮助捕获区跟随鱼的位置。', trap:'减缓脱离捕获区时的进度流失。', hunter:'提高遇见水下宝箱的机会。',
