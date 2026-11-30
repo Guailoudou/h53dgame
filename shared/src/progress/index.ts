@@ -16,7 +16,13 @@ export interface Progress {
   bag: (FishCatch & { catchId: number })[]; journal: Record<string, FishRecord>
   market: { day: number; sold: Record<string, number> }
   opened: string[]; materials: Record<string, number>
+  /** 扔在地上的物品，每个一份；随存档保留，捡回前不在背包里。旧存档没有此字段。 */
+  drops?: Drop[]
 }
+export const MAX_DROPS = 64
+export type Drop = { id: number; x: number; y: number; z: number } & (
+  { kind: 'item'; sourceId: Item } | { kind: 'material'; sourceId: string } | { kind: 'catch'; fish: FishCatch & { catchId: number } })
+export const dropRef = (d: Drop) => d.kind === 'catch' ? `catch:${d.fish.catchId}` : `${d.kind}:${d.sourceId}`
 export function newProgress(): Progress {
   return { version: 1, coins: 500, totalCaught: 0, items: {}, equipped: { rod: null, bait: null, tackle: null }, bag: [], journal: {}, market: { day: -1, sold: {} }, opened: [], materials: {} }
 }
@@ -43,6 +49,42 @@ export function equipItem(p: Progress, id: Item): boolean {
   if (!rod.tackle) p.equipped.tackle = null
   if (!rod.bait) p.equipped.bait = null
   return true
+}
+/** 从背包取出一份放到地上。扔与捡只经过这两个函数，一减一加，数量守恒。ref 与背包行 id 相同。 */
+export function dropOne(p: Progress, ref: string, at: { x: number; y: number; z: number }): Drop | null {
+  if (![at.x, at.y, at.z].every(Number.isFinite) || (p.drops?.length ?? 0) >= MAX_DROPS) return null
+  const cut = ref.indexOf(':'), kind = ref.slice(0, cut), key = ref.slice(cut + 1)
+  const pos = { id: Math.max(0, ...(p.drops ?? []).map(d => d.id)) + 1, x: at.x, y: at.y, z: at.z }
+  let drop: Drop
+  if (kind === 'item' && Object.hasOwn(SHOP, key) && p.items[key as Item]) {
+    const item = key as Item, left = p.items[item]! - 1, slot = SHOP[item].slot
+    if (left > 0) p.items[item] = left
+    else {
+      delete p.items[item]
+      if (p.equipped[slot] === item) { p.equipped[slot] = null; if (slot === 'rod') p.equipped.bait = p.equipped.tackle = null }
+    }
+    drop = { ...pos, kind: 'item', sourceId: item }
+  } else if (kind === 'material' && validId(key) && Object.hasOwn(p.materials, key) && p.materials[key] > 0) {
+    if (--p.materials[key] === 0) delete p.materials[key]
+    drop = { ...pos, kind: 'material', sourceId: key }
+  } else if (kind === 'catch') {
+    const i = p.bag.findIndex(f => f.catchId === Number(key))
+    if (i < 0) return null
+    drop = { ...pos, kind: 'catch', fish: p.bag.splice(i, 1)[0] }
+  } else return null;
+  (p.drops ??= []).push(drop)
+  return drop
+}
+/** 只能捡 3 米内的；捡起的鱼竿在没有装备鱼竿时自动装备。 */
+export function pickUp(p: Progress, id: number, distanceM: number): Drop | null {
+  const i = p.drops?.findIndex(d => d.id === id) ?? -1
+  if (i < 0 || !Number.isFinite(distanceM) || distanceM < 0 || distanceM > 3) return null
+  const d = p.drops!.splice(i, 1)[0]
+  if (!p.drops!.length) delete p.drops
+  if (d.kind === 'item') { p.items[d.sourceId] = (p.items[d.sourceId] ?? 0) + 1; if (SHOP[d.sourceId].slot === 'rod' && !p.equipped.rod) equipItem(p, d.sourceId) }
+  else if (d.kind === 'material') p.materials[d.sourceId] = (p.materials[d.sourceId] ?? 0) + 1
+  else { p.bag.push(d.fish); p.bag.sort((a, b) => a.catchId - b.catchId) }
+  return d
 }
 /** 调用方在有效抛竿时扣一份，返回的 ID 用于这一竿（最后一份也有效）。 */
 export function consumeBait(p: Progress): Item | null {
@@ -110,7 +152,12 @@ function validProgress(v: unknown): v is Progress {
     if (!validId(id) || !object(r) || !nat(r.count) || !r.count || !positive(r.maxKg) || !positive(r.maxCm) || !quality(r.bestQuality) || !nat(r.firstDay)) return false
     caught += r.count
   }
-  return caught === totalCaught && bag.every(f => object(f) && validId(f.fishId) && Object.hasOwn(journal,f.fishId) && positive(f.kg) && positive(f.cm) && quality(f.quality) && nat(f.catchId) && f.catchId > 0 && f.catchId <= totalCaught) && new Set(bag.map(f => f.catchId)).size === bag.length
+  const drops = v.drops, finite = (n: unknown) => typeof n === 'number' && Number.isFinite(n)
+  if (drops !== undefined && !(Array.isArray(drops) && drops.length <= MAX_DROPS && drops.every(d => object(d) && nat(d.id) && finite(d.x) && finite(d.y) && finite(d.z)
+    && (d.kind === 'item' ? typeof d.sourceId === 'string' && Object.hasOwn(SHOP, d.sourceId) : d.kind === 'material' ? validId(d.sourceId) : d.kind === 'catch'))
+    && new Set(drops.map(d => d.id)).size === drops.length)) return false
+  const fish: unknown[] = [...bag, ...(drops ?? []).filter(d => d.kind === 'catch').map(d => d.fish)]
+  return caught === totalCaught && fish.every(f => object(f) && validId(f.fishId) && Object.hasOwn(journal,f.fishId) && positive(f.kg) && positive(f.cm) && quality(f.quality) && nat(f.catchId) && f.catchId > 0 && f.catchId <= totalCaught) && new Set(fish.map(f => (f as FishCatch & {catchId:number}).catchId)).size === fish.length
 }
 /** 仅空槽建新档。坏档、未知版本、存储配额错误均交调用方提示，不清档。 */
 export function loadProgress(storage: ProgressStorage, key = SAVE_KEY): Progress {

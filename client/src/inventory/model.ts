@@ -1,5 +1,5 @@
 import { fishCatalog, qualityNames } from '@lake/shared/fishing';
-import { SHOP, type Progress, type Item, type Slot, type Quality } from '@lake/shared/progress';
+import { SHOP, type Progress, type Item, type Slot, type Quality, type Drop } from '@lake/shared/progress';
 
 export type InventoryKind = Slot | 'fish' | 'material';
 export interface InventoryItem {
@@ -36,4 +36,11 @@ export function inventoryItems(p: Progress): InventoryItem[] {
     rows.push({id:`material:${sourceId}`, sourceId, kind:'material', name, quantity, detail});
   }
   return rows;
+}
+
+/** 地上物品的显示信息：与背包行同一套类别、图标和名称。 */
+export function dropView(d: Drop): { kind: InventoryKind; sourceId: string; label: string } {
+  if (d.kind === 'item') return { kind: SHOP[d.sourceId].slot, sourceId: d.sourceId, label: SHOP[d.sourceId].name };
+  if (d.kind === 'material') return { kind: 'material', sourceId: d.sourceId, label: materials.get(d.sourceId)?.[0] ?? d.sourceId };
+  return { kind: 'fish', sourceId: d.fish.fishId, label: fishCatalog.find(f=>f.id===d.fish.fishId)?.name ?? d.fish.fishId };
 }

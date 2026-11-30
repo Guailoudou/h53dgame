@@ -19,6 +19,7 @@ const fishArt: Record<string,FishArt> = {
   icefish:['#d0e9ea','M9 17 2 14 4 20 10 19Q23 20 30 13Q24 11 19 14Z','M12 17l8-1'],
   'lake-crown':['#88b8d6','M10 14 2 8 4 16 2 24 11 18Q19 28 29 16L25 11 24 5 21 9 18 3 16 9 13 6 13 12Z','M12 16l5 3 5-4m-7-3 3 2 3-2'],
 };
+export const fishColor = (id:string) => (Object.hasOwn(fishArt,id) ? fishArt[id] : fishArt.crucian)[0];
 function fishDrawing(id:string) {
   const [color,body,marking] = Object.hasOwn(fishArt,id) ? fishArt[id] : fishArt.crucian;
   return <><path fill={color} d={body}/><path fill={id==='koi'?'#da7057':'none'} stroke={id==='koi'?'#be5642':'#506561'} strokeWidth="1.2" d={marking}/><circle cx="25.5" cy="14.8" r="1.15" fill="#263d40" stroke="none"/></>;

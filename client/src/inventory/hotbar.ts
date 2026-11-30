@@ -14,3 +14,6 @@ export function restoreBar(p:Progress, rows:InventoryItem[]) {
 export function bindSlot(bar:NonNullable<Progress['hotbar']>,id:string,index:number){
   bar.slots=bar.slots.map((old,i)=>i===index?id:old===id?null:old);
 }
+export function swapSlots(bar:NonNullable<Progress['hotbar']>,a:number,b:number){
+  const slots=[...bar.slots];[slots[a],slots[b]]=[slots[b],slots[a]];bar.slots=slots;
+}
