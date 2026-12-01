@@ -284,6 +284,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
 <!-- 技术 -->
 <section id="tech">
   <h2>整体结构</h2>
+  <p class="muted">第 1 版 C 阶段已接入账号、联机存档、同地图移动、服务端钓鱼结算和附近／全服聊天。服主可在独立后台查询玩家、禁言、踢人、封号、改配置与记账；公告板显示基金总额与匿名感谢墙入口。上述联机功能待验收，排行、完整社交、博物馆场景和 PWA 仍是后续目标。</p>
   <div class="stack">
     <div class="layer"><b>📱 玩家设备</b>　手机 / 电脑浏览器，或安装到桌面的 PWA<br><small>Three.js 渲染 · Preact 界面 · Worker 生成地形</small></div>
     <div class="layer" style="margin-left:16px"><b>💾 本地缓存</b><br><small>程序和资源包 → Cache Storage（按区域分包）｜地图区块 → IndexedDB（带版本号，只下载变化的部分）｜账号和金币不缓存</small></div>
