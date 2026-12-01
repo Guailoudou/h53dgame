@@ -1,7 +1,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Pool, type PoolClient } from 'pg';
-import type { MatchReason, TableId } from '@lake/shared/gomoku';
+import type { GomokuTableId, MatchReason } from '@lake/shared/gomoku';
+import type { UnoResult, UnoTableId } from '@lake/shared/uno';
 import type { Account, Appearance, Pose } from '@lake/shared/online';
 import { newProgress, type Progress } from '@lake/shared/progress';
 import { floorAt, SPAWN } from '@lake/shared/world';
@@ -58,7 +59,7 @@ export class PostgresStore {
   }
 
   async recordGomoku(match: {
-    id: string; tableId: TableId; blackId: string; whiteId: string; winnerId: string | null;
+    id: string; tableId: GomokuTableId; blackId: string; whiteId: string; winnerId: string | null;
     reason: MatchReason; moves: readonly number[]; startedAt: number; finishedAt: number;
   }): Promise<void> {
     await this.transaction(async db => {
@@ -71,6 +72,23 @@ export class PostgresStore {
       for (const playerId of [blackId, whiteId]) {
         const event = winnerId === null ? 'gomoku_draw' : winnerId === playerId ? 'gomoku_win' : 'gomoku_loss';
         await recordEvent(db, playerId, event, id);
+      }
+    });
+  }
+
+  async recordUno(match: UnoResult & {
+    id: string; tableId: UnoTableId; playerIds: readonly string[]; startedAt: number; finishedAt: number;
+  }): Promise<void> {
+    await this.transaction(async db => {
+      const { id, tableId, playerIds, winnerId, reason, startedAt, finishedAt } = match;
+      const stored = await db.query(`INSERT INTO uno_matches
+        (id, table_id, player_ids, winner_id, reason, started_at, finished_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING`,
+        [id, tableId, playerIds, winnerId, reason, new Date(startedAt), new Date(finishedAt)]);
+      if (!stored.rowCount || reason === 'abandoned') return;
+      for (const playerId of playerIds) {
+        const kind = winnerId === null ? 'uno_draw' : winnerId === playerId ? 'uno_win' : 'uno_loss';
+        await recordEvent(db, playerId, kind, id);
       }
     });
   }

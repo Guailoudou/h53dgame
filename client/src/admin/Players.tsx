@@ -194,6 +194,7 @@ const eventLabels: Record<string, string> = {
   sell_fish: '出售鱼获', equipment: '装备', hotbar: '快捷栏调整', wave: '挥手',
   drop: '丢弃物品', pickup: '拾取物品', sponsor_reward: '领取赞助回报',
   gomoku_win: '五子棋获胜', gomoku_loss: '五子棋落败', gomoku_draw: '五子棋和局',
+  uno_win: 'UNO 获胜', uno_loss: 'UNO 落败', uno_draw: 'UNO 和局',
 };
 const goldLabels: Record<string, string> = { ...eventLabels, sponsor: '赞助回报', newbie: '初始金币', progress_update: '存档更新' };
 

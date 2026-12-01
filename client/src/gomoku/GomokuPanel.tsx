@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { useId, useMemo, useRef, useState } from 'preact/hooks';
-import { BOARD_CELLS, BOARD_SIZE, type Cell, type MatchResult, type Stone, type TableMode, type TableView } from '@lake/shared/gomoku';
+import { BOARD_CELLS, BOARD_SIZE, type Cell, type MatchResult, type Stone, type TableView } from '@lake/shared/gomoku';
+import type { TableMode } from '@lake/shared/tables';
 import './gomoku.css';
 
 interface GomokuPanelProps {

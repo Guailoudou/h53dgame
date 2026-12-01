@@ -2,8 +2,10 @@ import { render, type ComponentChildren } from 'preact';
 import * as F from '@lake/shared/fishing';
 import * as P from '@lake/shared/progress';
 import { environment, offer, periods } from '@lake/shared/clock';
-import { emptyTable, opposite, placeStone, tableSpot, tableStatus } from '@lake/shared/gomoku';
-import type { TableCommand, TableId, TableSpot, TableSummary, TableView, TableVisit } from '@lake/shared/gomoku';
+import { emptyTable, opposite, placeStone } from '@lake/shared/gomoku';
+import type { TableView } from '@lake/shared/gomoku';
+import { tableSpot, tableStatus } from '@lake/shared/tables';
+import type { TableCommand, TableId, TableSpot, TableSummary, TableVisit } from '@lake/shared/tables';
 import { tableSeatPose } from '@lake/shared/world';
 import { MOVE_HZ } from '@lake/shared/online';
 import type { Account, Appearance, AvatarAction, FishingView, ProgressCommand } from '@lake/shared/online';
@@ -21,12 +23,13 @@ import { journal } from './panels';
 import { Fishing } from './session';
 import { Shop } from './shop/Shop';
 import { ChatPanel, EmotePicker, FundBoard, ThanksWall } from './town';
+import { UnoPanel } from './uno/UnoPanel';
 import type { PublicFund, PublicThanks } from '@lake/shared/town';
 import { createWorld, zoneAt } from './world';
 
 const portrait = matchMedia('(orientation:portrait) and (any-pointer:coarse)');
 const titles = { bag: '背包', shop: '湖畔商店', journal: '鱼图鉴', map: '区域地图', help: '操作说明',
-  board: '小镇公告板', show: '本次鱼获', menu: '游戏菜单', chat: '小镇聊天', emotes: '表情', thanks: '小镇感谢墙', gomoku: '五子棋' };
+  board: '小镇公告板', show: '本次鱼获', menu: '游戏菜单', chat: '小镇聊天', emotes: '表情', thanks: '小镇感谢墙', table: '小游戏桌' };
 type Panel = keyof typeof titles;
 const emptyFish = (): FishingView => ({ phase: 'idle', hint: '' });
 
@@ -114,15 +117,15 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
         emote = 'idle';
         tableSummaries.clear();
         for (const summary of state.tables ?? []) updateTableSummary(summary);
-        const wasAtTable = panel === 'gomoku';
+        const wasAtTable = panel === 'table';
         clearTable();
         if (state.tableVisit) {
-          panel = 'gomoku';
+          panel = 'table';
           tableId = state.tableVisit.view.tableId;
           showTableVisit(state.tableVisit);
           controls?.reset();
         }
-        if (started) notify(wasAtTable && !state.tableVisit ? '已重新连接，原棋桌已离开' : '已重新连接');
+        if (started) notify(wasAtTable && !state.tableVisit ? '已重新连接，已离开原桌' : '已重新连接');
       },
       frame(frame, peers) { world.reconcile(frame.self); world.setPeers(peers); },
       progress(update) {
@@ -212,7 +215,7 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
     world.setTableSummary(summary);
   }
   function showTableVisit(visit: TableVisit) {
-    if (panel !== 'gomoku' || visit.view.tableId !== tableId ||
+    if (panel !== 'table' || visit.view.tableId !== tableId ||
       (tableVisit && visit.view.revision <= tableVisit.view.revision)) return;
     const arrived = tableVisit?.mode !== 'sit' && visit.mode === 'sit';
     tableVisit = visit;
@@ -220,8 +223,8 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
     stopAtTable();
     const spot = tableSpot(tableId);
     if (arrived && spot && account) {
-      const side = visit.view.seats[0]?.id === account.id ? 1 : 2;
-      world.reconcile(tableSeatPose(spot, side), true);
+      const seat = visit.view.seats.findIndex(seat => seat?.id === account.id);
+      if (seat >= 0) world.reconcile(tableSeatPose(spot, seat), true);
     }
   }
   function stopAtTable() {
@@ -230,14 +233,14 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
     jumpPending = false;
   }
   function clearTable() {
-    if (panel === 'gomoku') panel = '';
+    if (panel === 'table') panel = '';
     tableId = tableVisit = localTable = undefined;
     tableBusy = false;
     tableError = '';
     tableRequest++;
   }
   async function tableCommand(command: TableCommand) {
-    if (!online || tableBusy || !tableId || panel !== 'gomoku') return;
+    if (!online || tableBusy || !tableId || panel !== 'table') return;
     const request = ++tableRequest;
     tableError = '';
     tableBusy = true;
@@ -251,22 +254,25 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
     draw();
   }
   function openTable(spot: TableSpot) {
+    if (spot.game === 'uno' && !online) { notify('请从标题页进入联机，和朋友打 UNO'); return; }
+    if (spot.game === 'uno' && !tableSummaries.has(spot.id)) { notify('当前服务器还没有开放 UNO'); return; }
     clearTable();
-    panel = 'gomoku';
+    panel = 'table';
     tableId = spot.id;
     stopAtTable();
     if (online) void tableCommand({ kind: 'visit', id: spot.id, mode: 'watch' });
     else {
-      world.reconcile(tableSeatPose(spot, world.position().z < spot.z ? 1 : 2), true);
+      world.reconcile(tableSeatPose(spot, world.position().z < spot.z ? 0 : 1), true);
       resetLocalTable();
     }
   }
   function resetLocalTable() {
-    if (!online && tableId && panel === 'gomoku') localTable = { ...emptyTable(tableId), phase: 'playing' };
+    const spot = tableSpot(tableId);
+    if (!online && spot?.game === 'gomoku' && panel === 'table') localTable = { ...emptyTable(spot.id), phase: 'playing' };
   }
   function moveAtTable(index: number) {
     if (online) {
-      const v = tableVisit?.view;
+      const v = tableVisit?.game !== 'uno' ? tableVisit?.view : undefined;
       if (tableVisit?.mode === 'sit' && v?.phase === 'playing' && v.matchId)
         void tableCommand({ kind: 'move', matchId: v.matchId, ply: v.ply, index });
       return;
@@ -281,7 +287,7 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
     if (tableId) void tableCommand({ kind: 'visit', id: tableId, mode: 'sit' });
   }
   function resignAtTable() {
-    const matchId = tableVisit?.view.matchId;
+    const matchId = tableVisit?.game !== 'uno' && tableVisit?.view.matchId;
     if (matchId) void tableCommand({ kind: 'resign', matchId });
   }
   function interact(id: string | undefined) {
@@ -328,10 +334,10 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
     if (offline) offline.cancel(); else online?.fishCancel();
   }
   function close() {
-    if (panel === 'gomoku') {
+    if (panel === 'table') {
       if (tableBusy) return;
       if (online && !online.ready && tableVisit?.mode === 'sit') {
-        tableError = '重连后可以离开棋桌';
+        tableError = '请在重连后离开当前桌';
         draw();
         return;
       }
@@ -438,18 +444,23 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
           break;
         }
         // The offline board still displays the map guide.
-      case 'map': body = <><p>小镇广场在中央，商店在广场西侧（−10, −3），五子棋桌在广场东侧（10, −1.5 附近）。南面大湖，东口小河经木桥流向东南的南湖；西林里有池塘，北坡和东北岩台地势较高。</p>
+      case 'map': body = <><p>小镇广场在中央，商店在广场西侧（−10, −3）。广场东侧有五子棋桌（10, −1.5 附近）和联机 UNO 牌桌（16, 4）。南面大湖，东口小河经木桥流向东南的南湖；西林里有池塘，北坡和东北岩台地势较高。</p>
         <p>岸边、码头、木桥和踏石上都能钓鱼。地图边缘的倒树之外暂未开放。</p>
         <p>当前位置 {pos.x.toFixed(1)}, {pos.z.toFixed(1)} 米　已开 {p.opened.length} / {P.CHESTS.length}</p></>; break;
       case 'help': body = <Help/>; break;
-      case 'gomoku': {
+      case 'table': {
+        if (tableVisit?.game === 'uno') {
+          body = <UnoPanel visit={tableVisit} accountId={account?.id} now={now}
+            ready={!!online?.ready} busy={tableBusy} error={tableError} onSit={sitAtTable} onAction={tableCommand}/>;
+          break;
+        }
         const v = tableVisit?.view ?? localTable;
         body = v ? <GomokuPanel view={v} mode={tableVisit?.mode ?? 'sit'} accountId={account?.id}
           local={!online} now={now} ready={!online || online.ready} busy={tableBusy} error={tableError}
           onMove={moveAtTable} onSit={sitAtTable} onResign={resignAtTable} onReset={resetLocalTable}/>
-          : <><p role="status">{tableError || (online?.ready ? '正在打开棋桌…' : '正在重新连接…')}</p>
+          : <><p role="status">{tableError || (online?.ready ? '正在打开桌面…' : '正在重新连接…')}</p>
             {tableError && tableId && <button disabled={!online?.ready || tableBusy}
-              onClick={() => tableId && void tableCommand({ kind: 'visit', id: tableId, mode: 'watch' })}>重新查看棋桌</button>}</>;
+              onClick={() => tableId && void tableCommand({ kind: 'visit', id: tableId, mode: 'watch' })}>重新查看</button>}</>;
         break;
       }
       case 'menu': body = <><p>{account ? `联机 · ${account.nickname} · ${online?.ready ? '已连接' : '重连中'}` : '单机试玩 · 进度保存在此浏览器'}</p>
@@ -466,8 +477,12 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
       }
     }
     const targets = fish.phase === 'idle' ? n.targets.map(target => {
-      const spot = online && tableSpot(target.id);
-      return spot ? { ...target, label: `${spot.name} · ${tableStatus(tableSummaries.get(spot.id))}` } : target;
+      const spot = tableSpot(target.id);
+      if (!spot) return target;
+      const summary = tableSummaries.get(spot.id);
+      const status = summary ? tableStatus(spot, summary)
+        : spot.game === 'uno' ? online ? '未开放' : '联机玩法' : '';
+      return status ? { ...target, label: `${spot.name} · ${status}` } : target;
     }) : [];
     if (!targets.some(t => t.id === manual)) manual = undefined;
     selected = manual ?? targets.reduce<(typeof targets)[number] | undefined>((best, t) => !best || t.distance < best.distance ? t : best, undefined)?.id;
@@ -485,10 +500,10 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
       hint: online && !online.ready ? '连接已中断，正在尝试重新连接…' : note || fish.hint || rodHint,
       modal: !!panel, power: fish.power, meter: fish.meter, session: status, online: !!online,
     }, action, panel ? {
-      title: (panel === 'gomoku' && tableSpot(tableId)?.name) || titles[panel],
-      body: <>{body}{panel !== 'gomoku' && note && <p role="status" class="game-notice">{note}</p>}</>,
-      close, blur: panel === 'gomoku', closeLabel: panel === 'gomoku' ? '离开棋桌' : undefined,
-      closeDisabled: panel === 'gomoku' && tableBusy,
+      title: (panel === 'table' && tableSpot(tableId)?.name) || titles[panel],
+      body: <>{body}{panel !== 'table' && note && <p role="status" class="game-notice">{note}</p>}</>,
+      close, blur: panel === 'table', closeLabel: panel === 'table' ? tableId === 'uno-01' ? '离开牌桌' : '离开棋桌' : undefined,
+      closeDisabled: panel === 'table' && tableBusy,
     } : undefined);
   }
   try {

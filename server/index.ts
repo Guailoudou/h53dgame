@@ -1,13 +1,15 @@
 import Fastify from 'fastify';
 import { LocalDriver, LocalPresence, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { GOMOKU_TABLES } from '@lake/shared/gomoku';
-import type { TableId } from '@lake/shared/gomoku';
+import { GOMOKU_TABLES, UNO_TABLE } from '@lake/shared/tables';
+import type { TableId } from '@lake/shared/tables';
 import { accountRoutes, sameOrigin } from './accounts.ts';
 import { adminRoutes } from './admin.ts';
 import { PostgresStore } from './store.ts';
 import { TableRoom } from './table-room.ts';
+import { UnoRoom } from './uno-room.ts';
 import { WorldRoom } from './world-room.ts';
+import type { WorldTable } from './world-table.ts';
 
 const port = Number(process.env.PORT ?? 2567);
 const host = process.env.HOST ?? '127.0.0.1';
@@ -40,13 +42,18 @@ try {
   await matchMaker.accept();
   matchmakerReady = true;
   matchMaker.defineRoomType('gomoku', TableRoom, { store });
-  const tables = new Map<TableId, TableRoom>();
+  matchMaker.defineRoomType('uno', UnoRoom, { store });
+  const tables = new Map<TableId, WorldTable>();
   for (const { id } of GOMOKU_TABLES) {
     const listing = await matchMaker.createRoom('gomoku', { tableId: id });
     const table = matchMaker.getLocalRoomById(listing.roomId);
     if (!(table instanceof TableRoom)) throw new Error(`无法初始化棋桌 ${id}`);
     tables.set(id, table);
   }
+  const unoListing = await matchMaker.createRoom('uno', {});
+  const uno = matchMaker.getLocalRoomById(unoListing.roomId);
+  if (!(uno instanceof UnoRoom)) throw new Error('无法初始化 UNO 牌桌');
+  tables.set(UNO_TABLE.id, uno);
   matchMaker.defineRoomType('world', WorldRoom, { store, tables });
   const listing = await matchMaker.createRoom('world', {});
   const room = matchMaker.getLocalRoomById(listing.roomId) as WorldRoom;

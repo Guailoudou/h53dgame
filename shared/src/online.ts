@@ -1,5 +1,5 @@
 import type { CatchCard } from './fishing/index.ts';
-import type { TableSummary, TableVisit } from './gomoku.ts';
+import type { TableSummary, TableVisit } from './tables.ts';
 import type { Item, Progress } from './progress/index.ts';
 import type { ChatLine } from './town.ts';
 

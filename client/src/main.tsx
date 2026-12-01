@@ -57,7 +57,7 @@ function StartScreen({ initialMessage = '', online = false }: { initialMessage?:
     <small>摸鱼农场 / {mode === 'title' ? '第 1 版试玩' : '联机'}</small>
     <h1>湖边钓鱼</h1>
     {mode === 'title' ? <>
-      <p>沿湖岸、码头和木桥钓鱼，去广场西侧买装备；也可以到林间寻宝，或到广场东侧下五子棋。</p>
+      <p>沿湖岸、码头和木桥钓鱼，去广场西侧买装备，也可以到林间寻宝。广场东侧可下五子棋，联机还能和朋友打 UNO。</p>
       <AvatarFields appearance={appearance} change={setAppearance}/>
       <label><input type="checkbox" checked={sound} onChange={e => setSound(e.currentTarget.checked)}/> 声音</label>
       <div class="start-actions">

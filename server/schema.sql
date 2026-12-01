@@ -107,3 +107,16 @@ CREATE TABLE IF NOT EXISTS gomoku_matches (
   CHECK ((winner_id IS NULL) = (reason IN ('draw', 'abandoned'))),
   CHECK (winner_id IS NULL OR winner_id IN (black_id, white_id))
 );
+
+-- V2: UNO results and participants only; private hands and the draw pile are not persisted.
+CREATE TABLE IF NOT EXISTS uno_matches (
+  id uuid PRIMARY KEY,
+  table_id text NOT NULL,
+  player_ids uuid[] NOT NULL CHECK (cardinality(player_ids) BETWEEN 2 AND 8),
+  winner_id uuid REFERENCES accounts(id),
+  reason text NOT NULL CHECK (reason IN ('empty-hand', 'last-player', 'abandoned', 'stalemate')),
+  started_at timestamptz NOT NULL,
+  finished_at timestamptz NOT NULL,
+  CHECK ((winner_id IS NULL) = (reason IN ('abandoned', 'stalemate'))),
+  CHECK (winner_id IS NULL OR winner_id = ANY(player_ids))
+);

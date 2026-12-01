@@ -1,52 +1,29 @@
+import type { GomokuSpot, TableMode, TablePhase, TableSeat } from './tables.ts';
+
 export const BOARD_SIZE = 15;
 export const BOARD_CELLS = BOARD_SIZE ** 2;
-export const SEAT_GRACE_MS = 60_000;
-export const TABLE_REACH = 3;
-export const TABLE_WIDTH = 1.75;
-export const TABLE_DEPTH = 1.55;
-export const TABLE_SEAT_OFFSET = 1.46;
-export const GOMOKU_TABLES = [
-  { id: 'gomoku-01', name: '五子棋桌 01', x: 10, z: -1.5 },
-  { id: 'gomoku-02', name: '五子棋桌 02', x: 16, z: -3 },
-  { id: 'gomoku-03', name: '五子棋桌 03', x: 18, z: -8 },
-] as const;
-export type TableSpot = typeof GOMOKU_TABLES[number];
-export type TableId = TableSpot['id'];
-export type TableMode = 'sit' | 'watch';
+export type GomokuTableId = GomokuSpot['id'];
 export type Stone = 1 | 2;
 export type Cell = 0 | Stone;
 export type MatchReason = 'five' | 'draw' | 'resign' | 'disconnect' | 'abandoned';
-export type TablePhase = 'waiting' | 'playing' | 'settling' | 'finished' | 'unconfirmed';
 export interface MatchResult { reason: MatchReason; winner: Stone | null; line: number[] }
-export interface TableSeat { id: string; name: string; until?: number }
 export interface TableView {
-  tableId: TableId; revision: number; phase: TablePhase; matchId: string | null;
+  tableId: GomokuTableId; revision: number; phase: TablePhase; matchId: string | null;
   board: Cell[]; ply: number; turn: Stone; last: number | null;
   seats: [TableSeat | null, TableSeat | null]; result: MatchResult | null;
 }
-export interface TableSummary { id: TableId; phase: TablePhase; seated: number }
-export interface TableVisit { view: TableView; mode: TableMode }
-export type TableCommand =
-  | { kind: 'visit'; id: TableId; mode: TableMode }
+// Older world servers sent the same chess view without a game discriminator.
+export interface GomokuVisit { game?: 'gomoku'; view: TableView; mode: TableMode }
+export type GomokuAction =
   | { kind: 'move'; matchId: string; ply: number; index: number }
-  | { kind: 'resign'; matchId: string }
-  | { kind: 'leave'; id: TableId };
-export interface TableReply { error?: string; visit?: TableVisit }
-
-export const freeTable = (phase: TablePhase) => phase === 'waiting' || phase === 'finished' || phase === 'unconfirmed';
+  | { kind: 'resign'; matchId: string };
 
 export const emptyBoard = (): Cell[] => Array<Cell>(BOARD_CELLS).fill(0);
 export const opposite = (stone: Stone): Stone => stone === 1 ? 2 : 1;
-export const tableSpot = (id: unknown) => GOMOKU_TABLES.find(spot => spot.id === id);
-export const emptyTable = (tableId: TableId): TableView => ({
+export const emptyTable = (tableId: GomokuTableId): TableView => ({
   tableId, revision: 0, phase: 'waiting', matchId: null, board: emptyBoard(), ply: 0,
   turn: 1, last: null, seats: [null, null], result: null,
 });
-export function tableStatus(summary?: TableSummary) {
-  if (!summary) return '五子棋';
-  const phase = { waiting: '等人中', playing: '对局中', settling: '结算中', finished: '已结束', unconfirmed: '结果待确认' };
-  return `${summary.seated}/2 · ${phase[summary.phase]}`;
-}
 
 /** 自由五子棋：黑先，五连或长连获胜；不设禁手。不修改输入棋盘。 */
 export function placeStone(board: readonly Cell[], index: number, stone: Stone): { board: Cell[]; result: MatchResult | null } | null {

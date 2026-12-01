@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { ClientState, CloseCode, Room, type AuthContext, type Client } from '@colyseus/core';
 import { day } from '@lake/shared/clock';
-import { TABLE_REACH, tableSpot } from '@lake/shared/gomoku';
-import type { TableId, TableReply, TableSummary } from '@lake/shared/gomoku';
+import { TABLE_REACH, tableSpot } from '@lake/shared/tables';
+import type { TableId, TableReply, TableSummary } from '@lake/shared/tables';
 import { CHAT_HISTORY_LIMIT, CHAT_LIMIT, CHAT_RADIUS, KICK_BANNED, KICK_BY_ADMIN, sponsorEmote } from '@lake/shared/town';
 import type { ChatChannel, ChatLine, EmoteSignal, Restrictions, SponsorshipInput, TownReply } from '@lake/shared/town';
 import * as F from '@lake/shared/fishing';
@@ -13,8 +13,8 @@ import { CHUNK, advanceMotion, castTarget, createMotion, fishable, tableDistance
 import { FishingTurn, type FinishedTurn } from './fishing-turn.ts';
 import { applyProgress, cleanBar, finite, object, selectedItem } from './game-progress.ts';
 import type { AccountSession, PostgresStore, ProgressChange } from './store.ts';
-import type { TableRoom } from './table-room.ts';
 import { restricted } from './town-store.ts';
+import type { WorldTable } from './world-table.ts';
 
 const stepMs = 1000 / MOVE_HZ;
 const inputTimeout = 300, fishingHeartbeatTimeout = 1200;
@@ -78,10 +78,10 @@ export class WorldRoom extends Room {
   private chatPending = 0;
   private mutations = new Map<string, Promise<void>>(); // One snapshot writer per account.
   private eventWrites = new Set<Promise<void>>();
-  private tables!: ReadonlyMap<TableId, TableRoom>;
+  private tables!: ReadonlyMap<TableId, WorldTable>;
   private tableSummaries = new Map<TableId, TableSummary>();
 
-  async onCreate({ store, tables }: { store: PostgresStore; tables: ReadonlyMap<TableId, TableRoom> }) {
+  async onCreate({ store, tables }: { store: PostgresStore; tables: ReadonlyMap<TableId, WorldTable> }) {
     this.store = store;
     this.tables = tables;
     for (const [id, table] of tables) {
@@ -320,7 +320,7 @@ export class WorldRoom extends Room {
 
   private detach(p: Player, voluntary = false) {
     if (p.client) this.sessions.delete(p.client.sessionId);
-    // Another drop before hello must not evict the player while a chess seat is reserved.
+    // Another drop before hello must not evict the player while a table seat is reserved.
     const fade = !voluntary && (p.ready || p.table !== undefined);
     p.departure = performance.now() - (fade ? 0 : FADE_MS);
     p.client = p.session = undefined;
@@ -395,7 +395,7 @@ export class WorldRoom extends Room {
     });
   }
 
-  private tableChanged(table: TableRoom) {
+  private tableChanged(table: WorldTable) {
     const summary = table.summary();
     const previous = this.tableSummaries.get(summary.id);
     const changed = !previous || previous.phase !== summary.phase || previous.seated !== summary.seated;
@@ -422,7 +422,7 @@ export class WorldRoom extends Room {
       if (tableDistance(table.spot, p.motion) > TABLE_REACH) return { error: '请走近棋桌再操作' };
       if (p.motion.air) return { error: '请站稳后再打开棋桌' };
       if (p.fishing.phase !== 'idle' || this.mutations.has(account.id)) return { error: '请先结束当前操作' };
-      if (input.mode === 'sit' && !table.seatOf(account.id)) {
+      if (input.mode === 'sit' && table.seatOf(account.id) === null) {
         const reply = table.sit(account);
         if (reply.error) return reply;
       }
@@ -431,23 +431,19 @@ export class WorldRoom extends Room {
       p.emote = 'idle';
       p.lastActive = now;
       const seat = table.seatOf(account.id);
-      if (seat) p.motion = createMotion(tableSeatPose(table.spot, seat));
+      if (seat !== null) p.motion = createMotion(tableSeatPose(table.spot, seat));
       return { visit: table.visit(account.id) };
     }
     if (!current) return { error: '请先打开棋桌' };
-    let reply: TableReply;
-    switch (input.kind) {
-      case 'leave':
-        if (input.id !== current.spot.id) return { error: '已切换棋桌，请重试' };
-        reply = current.leave(account.id);
-        if (reply.error) return reply;
-        p.table = undefined;
-        p.lastActive = now;
-        return {};
-      case 'move': reply = current.move(account.id, input); break;
-      case 'resign': reply = current.resign(account.id, input.matchId); break;
-      default: return { error: '棋桌操作无效' };
+    if (input.kind === 'leave') {
+      if (input.id !== current.spot.id) return { error: '已切换棋桌，请重试' };
+      const reply = current.leave(account.id);
+      if (reply.error) return reply;
+      p.table = undefined;
+      p.lastActive = now;
+      return {};
     }
+    const reply = current.act(account.id, input);
     if (!reply.error) p.lastActive = now;
     return { ...reply, visit: current.visit(account.id) };
   }
@@ -590,7 +586,7 @@ export class WorldRoom extends Room {
       if ((!p.ready && p.departure === undefined) || now - (p.departure ?? p.lastActive) >= FADE_MS) continue;
       const { x, y, z, yaw } = p.motion, key = cell(Math.floor(x / CHUNK), Math.floor(z / CHUNK));
       const { phase, card } = p.fishing.view(now);
-      const seated = p.table && this.tables.get(p.table)?.seatOf(p.account.id);
+      const seated = p.table !== undefined && (this.tables.get(p.table)?.seatOf(p.account.id) ?? null) !== null;
       const action: AvatarAction = seated ? 'sit' : phase === 'charge' ? 'cast' : phase === 'wait' || phase === 'bite' ? 'wait' :
         phase === 'chase' || phase === 'settling' ? 'reel' : phase === 'show' ? 'show' : p.emote;
       const entry: RemotePlayer = {

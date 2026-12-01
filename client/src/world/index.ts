@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { GOMOKU_TABLES, tableStatus, type TableSummary } from '@lake/shared/gomoku';
+import { TABLES, tableStatus, type TableSummary } from '@lake/shared/tables';
 import { MOVE_HZ, type Pose, type RemotePlayer } from '@lake/shared/online';
 import { avatar,type Action,type Species } from './avatar';
 import { advanceMotion,castTarget,clamp,createMotion,dropSpotAt,floorAt,ground,houses,inside,LIMIT,nearbyAt,passable,RUN_SPEED,WALK_SPEED,type MoveInput } from './map';
@@ -38,10 +38,10 @@ export function createWorld(canvas:HTMLCanvasElement,options:{localId?:string,on
   tableOverlay.setAttribute('aria-hidden', 'true');
   tableOverlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none';
   canvas.parentElement!.append(tableOverlay);
-  const tableLabels = GOMOKU_TABLES.map(spot => {
+  const tableLabels = TABLES.map(spot => {
     const label = document.createElement('div');
     label.className = 'table-label';
-    label.textContent = `${spot.name} · ${options.localId ? '同步中…' : '本地双人'}`;
+    label.textContent = `${spot.name} · ${options.localId ? '同步中…' : spot.game === 'uno' ? '联机玩法' : '本地双人'}`;
     label.hidden = true;
     tableOverlay.append(label);
     return { spot, label, height: floorAt(spot.x, spot.z) + 2.45 };
@@ -147,7 +147,7 @@ export function createWorld(canvas:HTMLCanvasElement,options:{localId?:string,on
     bubble:peers.bubble,clearBubbles:peers.clearBubbles,
     setTableSummary(summary: TableSummary) {
       const entry = tableLabels.find(({ spot }) => spot.id === summary.id);
-      if (entry) entry.label.textContent = `${entry.spot.name} · ${tableStatus(summary)}`;
+      if (entry) entry.label.textContent = `${entry.spot.name} · ${tableStatus(entry.spot, summary)}`;
     },
     setHeld(item:{kind:string;sourceId:string}|null){const key=item?`${item.kind}:${item.sourceId}`:'';if(key===heldKey)return;heldKey=key;player.hand.clear();holding=!item?null:item.kind==='rod'?'rod':'item';if(item&&holding==='item')player.hand.add(itemModel(item.kind,item.sourceId));},
     dropSpot:()=>dropSpotAt(motion),

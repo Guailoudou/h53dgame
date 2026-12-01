@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import {BOARD_SIZE,GOMOKU_TABLES,TABLE_DEPTH,TABLE_SEAT_OFFSET,TABLE_WIDTH} from '@lake/shared/gomoku';
+import {BOARD_SIZE} from '@lake/shared/gomoku';
+import {TABLES} from '@lake/shared/tables';
 import {CHESTS} from '@lake/shared/progress';
 import {board,chests,floorAt,fountain,ground,houses,LIMIT,PATHS,pathDist,platforms,RIVER,rocks,shore,trees} from './map';
 
@@ -82,18 +83,26 @@ export function scenery(scene:T.Scene){
     for(const [fx,fz] of [[5,-14],[-5,-14],[14,-8],[-15,-9]]){const fy=ground(fx,fz);put('cyl',fx,fy+.25,fz,2.6,.5,2.6,0xb9a07a);for(let k=0;k<7;k++)put('blob',fx+Math.cos(k)*.8,fy+.62,fz+Math.sin(k)*.8,.45,.4,.45,[0xff8fa3,0xffd166,0xc9a7ff,0xffffff][k%4],0,0,0,false);}}
   {const by=ground(board.x,board.z);put('box',board.x,by+1.6,board.z,2.1,1.3,.22,wood);put('roof',board.x,by+2.5,board.z,3.2,.6,.9,0xe0775a,0,Math.PI/4);
     for(const s of [-1,1]){put('cyl',board.x+s*.85,by+.9,board.z,.16,1.8,.16,darkWood);put('box',board.x+s*.42,by+1.6,board.z+.13,.6,.8,.04,0xfff6e4,0,0,s*.06,false);}}
-  // —— 棋牌角：棋桌、棋盘和两侧木凳，共用场景的实例批次。
-  for (const {x,z} of GOMOKU_TABLES) {
+  // —— 棋牌角：木桌与木凳共享实例批次，UNO 用绿毡和彩色牌面区别于棋盘。
+  for (const {x,z,w,d,game,seats} of TABLES) {
     const y=floorAt(x,z);
-    put('box',x,y+1.01,z,TABLE_WIDTH,.17,TABLE_DEPTH,wood);
-    for(const dx of [-.65,.65])for(const dz of [-.53,.53])put('box',x+dx,y+.46,z+dz,.18,.93,.18,darkWood);
-    put('box',x,y+1.12,z,1.24,.055,1.24,0xf3ca83);
-    for(let i=0;i<BOARD_SIZE;i++){const d=i/(BOARD_SIZE-1)-.5;
-      put('box',x+d,y+1.152,z,.008,.008,1,darkWood,0,0,0,false);
-      put('box',x,y+1.152,z+d,1,.008,.008,darkWood,0,0,0,false);}
-    for(const side of [-1,1]){const sz=z+side*TABLE_SEAT_OFFSET,sy=floorAt(x,sz);
-      put('box',x,sy+.1,sz,.66,.2,.48,darkWood);put('box',x,sy+.23,sz,.82,.1,.59,wood);}
-    shade(x,z,1.3);
+    put('box',x,y+1.01,z,w,.17,d,wood);
+    for(const dx of [-w/2+.225,w/2-.225])for(const dz of [-d/2+.245,d/2-.245])put('box',x+dx,y+.46,z+dz,.18,.93,.18,darkWood);
+    if(game==='gomoku'){
+      put('box',x,y+1.12,z,1.24,.055,1.24,0xf3ca83);
+      for(let i=0;i<BOARD_SIZE;i++){const n=i/(BOARD_SIZE-1)-.5;
+        put('box',x+n,y+1.152,z,.008,.008,1,darkWood,0,0,0,false);
+        put('box',x,y+1.152,z+n,1,.008,.008,darkWood,0,0,0,false);}
+    }else{
+      put('box',x,y+1.112,z,w-.2,.045,d-.2,0x438575);
+      put('box',x-.45,y+1.19,z,.34,.115,.53,cream,0,-.12);
+      put('box',x-.45,y+1.256,z,.31,.019,.49,0x3b574c,0,-.12,0,false);
+      [0xe37162,0xffd167,0x8fc988,0x72afd8].forEach((color,i)=>
+        put('box',x+.12+i*.18,y+1.15+i*.011,z+.06,.28,.022,.46,color,0,(i-1.5)*.22,0,false));
+    }
+    for(const [dx,dz] of seats){const sx=x+dx,sz=z+dz,sy=floorAt(sx,sz),yaw=Math.atan2(-dx,-dz);
+      put('box',sx,sy+.1,sz,.66,.2,.48,darkWood,0,yaw);put('box',sx,sy+.23,sz,.82,.1,.59,wood,0,yaw);}
+    shade(x,z,w/2+.425);
   }
   // —— 路边栅栏和指路牌。
   PATHS.forEach((path,pi)=>{for(let i=1;i<path.length;i++){const [ax,az]=path[i-1],[bx,bz]=path[i],len=Math.hypot(bx-ax,bz-az),ang=Math.atan2(bx-ax,bz-az);

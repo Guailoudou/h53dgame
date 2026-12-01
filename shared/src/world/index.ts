@@ -1,5 +1,5 @@
-import { GOMOKU_TABLES, TABLE_DEPTH, TABLE_REACH, TABLE_SEAT_OFFSET, TABLE_WIDTH } from '../gomoku.ts';
-import type { Stone, TableSpot } from '../gomoku.ts';
+import { TABLES, TABLE_REACH } from '../tables.ts';
+import type { TableSpot } from '../tables.ts';
 import type { Pose } from '../online.ts';
 
 // 单位米，+z 向南；最终世界范围两轴都是 [-256,256)。第 1 版开放区约 168m × 168m。
@@ -90,10 +90,14 @@ export function floorAt(x: number, z: number) {
   for (const p of platforms) if (inside(x,z,p,.12)) floor = Math.max(floor,p.top);
   return floor;
 }
-const tableBounds = (table: TableSpot): Box => ({ x: table.x, z: table.z, w: TABLE_WIDTH, d: TABLE_DEPTH });
-export function tableSeatPose(table: TableSpot, color: Stone): Pose {
-  const { x } = table, z = table.z + (color === 1 ? -TABLE_SEAT_OFFSET : TABLE_SEAT_OFFSET);
-  return { x, z, y: floorAt(x, z), yaw: color === 1 ? 0 : Math.PI };
+export function tableSeatPose(table: TableSpot, index: number): Pose {
+  const [dx, dz] = table.seats[index];
+  const x = table.x + dx, z = table.z + dz;
+  return { x, z, y: floorAt(x, z), yaw: Math.atan2(-dx, -dz) };
+}
+function nearestTableSeat(table: TableSpot, x: number, z: number): Pose {
+  const seats = table.seats.map((_, index) => tableSeatPose(table, index));
+  return seats.reduce((best, seat) => Math.hypot(x - seat.x, z - seat.z) < Math.hypot(x - best.x, z - best.z) ? seat : best);
 }
 export const tableDistance = (table: TableSpot, { x, y, z }: Pick<Pose, 'x' | 'y' | 'z'>) =>
   Math.hypot(x - table.x, z - table.z, y - floorAt(table.x, table.z));
@@ -118,7 +122,7 @@ export function passable(x: number, z: number, feet: number) {
   const floor = floorAt(x,z);
   if (shore(x,z) < .3 && !platforms.some(p => inside(x,z,p,.12) && p.top >= feet-.5)) return false;
   if (houses.some(h => inside(x,z,h,.35)) || inside(x,z,{...board,w:2.1,d:.4},.25) || Math.hypot(x-fountain.x,z-fountain.z) < fountain.r) return false;
-  if (GOMOKU_TABLES.some(t => inside(x, z, tableBounds(t), .3))) return false;
+  if (TABLES.some(table => inside(x, z, table, .3))) return false;
   for (const [tx,tz] of trees) if (Math.abs(x-tx) < .6 && Math.abs(z-tz) < .6 && Math.hypot(x-tx,z-tz) < .55 && feet < ground(tx,tz)+3) return false;
   for (const [rx,rz,r,h] of rocks) if (Math.hypot(x-rx,z-rz) < r*.85 && feet < ground(rx,rz)+h-.1) return false;
   return floor <= feet+.32;
@@ -131,11 +135,11 @@ export const WALK_SPEED = 3.7, RUN_SPEED = 6.2;
 const GRAVITY = 18, JUMP_SPEED = 7.9, MAX_STEP = 1 / 60;
 
 export function createMotion(pose?: Pose): Motion {
-  // An existing V1 save may be inside the footprint of a new chess table.
+  // Old saves can stand where a table was placed by a later update.
   if (pose) {
     const { x, z } = pose;
-    const table = GOMOKU_TABLES.find(t => inside(x, z, tableBounds(t), .3));
-    if (table) pose = tableSeatPose(table, z < table.z ? 1 : 2);
+    const table = TABLES.find(spot => inside(x, z, spot, .3));
+    if (table) pose = nearestTableSeat(table, x, z);
   }
   const x = pose?.x ?? SPAWN.x, z = pose?.z ?? SPAWN.z, floor = floorAt(x,z);
   const y = Math.max(floor,pose?.y ?? floor);
@@ -207,7 +211,7 @@ export function nearbyAt(x: number, y: number, z: number, opened: ReadonlySet<st
   const shopDistance = Math.hypot(x+10,z+2.9), boardDistance = Math.hypot(x-board.x,z-board.z);
   if (shopDistance < 3) targets.push({id:'shop',label:'进入商店',distance:shopDistance});
   if (boardDistance < 3) targets.push({id:'board',label:'读公告',distance:boardDistance});
-  for (const table of GOMOKU_TABLES) {
+  for (const table of TABLES) {
     const distance = tableDistance(table, {x,y,z});
     if (distance <= TABLE_REACH) targets.push({id:table.id,label:table.name,distance});
   }

@@ -1,5 +1,5 @@
 import { Client, type Room, type SeatReservation } from '@colyseus/sdk';
-import type { TableCommand, TableReply, TableSummary, TableVisit } from '@lake/shared/gomoku';
+import type { TableCommand, TableReply, TableSummary, TableVisit } from '@lake/shared/tables';
 import { KICK_REPLACED, KICK_SIGNED_OUT, ONLINE_PATH } from '@lake/shared/online';
 import { KICK_BANNED, KICK_BY_ADMIN } from '@lake/shared/town';
 import type { ChatInput, ChatLine, EmoteSignal, PublicFund, PublicThanks, TownReply } from '@lake/shared/town';
@@ -195,11 +195,11 @@ export class OnlineGame {
     if (!room || !this.visible) return { error: '联机尚未就绪' };
     try {
       const reply = await room.request<TableCommand, TableReply>('table:command', command, { timeout: 5000 });
-      return this.active === room ? reply : { error: '已断线，请以重连后的棋桌为准' };
+      return this.active === room ? reply : { error: '已断线，请重连后查看桌面状态' };
     } catch {
-      // The move, seat, or exit may have been accepted. Rejoin rather than replaying it.
+      // The action may have been accepted. Rejoin rather than replaying it.
       this.interrupt(room);
-      return { error: '未收到棋桌确认，请以重连后的棋桌为准' };
+      return { error: '未收到操作确认，请重连后查看桌面状态' };
     }
   }
 
