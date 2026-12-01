@@ -1,1 +1,1 @@
-{"name":"@lake/shared","private":true,"type":"module","exports":{"./fishing":"./src/fishing/index.ts","./progress":"./src/progress/index.ts"}}
+{"name":"@lake/shared","private":true,"type":"module","exports":{"./fishing":"./src/fishing/index.ts","./progress":"./src/progress/index.ts","./online":"./src/online.ts","./world":"./src/world/index.ts","./clock":"./src/clock.ts","./town":"./src/town.ts"}}

@@ -10,3 +10,20 @@ article:has(.pack){display:flex;flex-direction:column;overflow:hidden;height:min
 .pack .hotbar{position:relative;bottom:auto;left:auto;transform:none;flex:none;margin:24px auto 0;user-select:none}.pack .hotbar button{touch-action:none}.pack .lifted{outline:3px dashed #e0a43c;outline-offset:-3px}.ghost{position:fixed;pointer-events:none;transform:translate(-50%,-50%);z-index:9;opacity:.85;filter:drop-shadow(0 3px 3px #0006)}
 @media(max-height:480px){article:has(.pack){padding:.5em .9em}.pack .filters{margin:.3em 0}.pack .hotbar{margin-top:20px}.pack .detail{padding:.5em}}
 .pack .hotbar small{color:#fff}
+.start-actions,.avatar-fields{display:flex;flex-wrap:wrap;align-items:center;gap:.65em;margin:.75em 0}
+.start-screen .muted{color:#50665a}.start-screen summary,article summary{cursor:pointer}
+.account-form>label{display:grid;grid-template-columns:4em minmax(0,1fr);align-items:center;margin:.65em 0}
+.account-form input:not([type=color]){min-width:0;width:100%;font:inherit;padding:.48em .6em;border:1px solid #849b82;border-radius:.55em;background:#fffef7;color:#203d33}
+.game-notice{padding:.45em .65em;color:#523615;background:#fce6b8;border-radius:.5em}
+.session-status{position:absolute;left:var(--l);top:calc(var(--t) + 38px);max-width:calc(100% - var(--l) - var(--r));background:#16382edc;border-radius:.7em;padding:.25em .65em;font-size:.85em}
+@media(max-width:600px){nav{top:calc(var(--t) + 32px)}.session-status{top:calc(var(--t) + 72px)}}
+.town-chat-log,.thanks-wall{list-style:none;padding:0;margin:.6em 0;max-height:38dvh;min-height:3em;overflow:auto;overscroll-behavior:contain}
+.town-chat-log li,.thanks-wall li{padding:.35em .55em;border-bottom:1px solid #c7cfc0;overflow-wrap:anywhere}
+.town-chat-log time,.thanks-wall time,.town-muted{color:#50665a}.town-chat-log strong{margin-inline:.25em .6em}
+.town-chat-form{display:flex;gap:8px}.town-chat-form input{flex:1;min-width:0;font:inherit;font-size:max(16px,1em);padding:.45em .6em;color:#203d33;background:#fffef7;border:1px solid #809983;border-radius:.5em}
+.town-chat .filters small{align-self:center;margin-inline:.4em}.town-chat .filters [aria-pressed=true]{outline:2px solid #4c6b55;outline-offset:2px}
+.town-bubble{position:absolute;top:0;left:0;max-width:clamp(100px,24vw,220px);padding:3px 9px;border-radius:11px;color:#203d33;background:#fffef9;border:1px solid #a7b9a9;box-shadow:0 2px 4px #142c2433;font:600 13px/1.35 system-ui;overflow-wrap:anywhere;text-align:center}
+.town-fund dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5em;margin:.8em 0}.town-fund dl div{padding:.65em;background:#e6ead7;border-radius:8px}.town-fund dd{margin:.2em 0 0;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.fund-meter{display:grid;gap:5px}.fund-meter progress{width:100%;height:.75em;accent-color:#008a17}
+.thanks-wall li{display:flex;align-items:baseline;justify-content:space-between;gap:1em}.thanks-wall time{white-space:nowrap}
+.town-emotes fieldset{margin:.5em 0;border:1px solid #9aaa93;border-radius:8px}.town-emotes button{margin:.25em}.town-emotes b{color:#ffdf98;font-size:1.2em}

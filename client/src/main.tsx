@@ -1,39 +1,109 @@
-import {render,type ComponentChildren} from 'preact';
-import {inventoryItems} from './inventory';import {Backpack,Hotbar} from './inventory/Backpack';import {restoreBar,bindSlot,swapSlots} from './inventory/hotbar';import {dropView} from './inventory/model';
-import {Shop} from './shop/Shop';
-import * as P from '@lake/shared/progress';import * as F from '@lake/shared/fishing';
-import {Help,paintHUD} from './hud';import {bindInput,type Action} from './input';import {createWorld,zoneAt,type Species} from './world';import {journal} from './panels';import {Fishing,environment,periods} from './session';import './game.css';
-const root=document.querySelector<HTMLElement>('#hud')!,view=document.querySelector<HTMLElement>('#view')!;
-function error(e:unknown){render(<div class="shade"><article><h1>暂时无法继续</h1><p>{String(e)}</p><p>请检查浏览器是否支持 WebGL 2 和本地存储，然后刷新。未清除存档。</p></article></div>,root)}
-let species:Species='cat',fur='#e6ac77',sound=false;
-function intro(){render(<div class="shade"><article><small>摸鱼农场 / 单机</small><h1>湖边钓鱼</h1><p>面向湖时往后走到广场，商店在西侧（屏幕右方）。装备鱼竿后可在各处岸边、码头和木桥上抛竿；地图里还藏着几个宝箱。</p><label>动物 <select value={species} onChange={e=>species=e.currentTarget.value as Species}><option value="cat">猫</option><option value="rabbit">兔</option><option value="bear">熊</option></select></label>　<label>毛色 <input type="color" value={fur} onInput={e=>fur=e.currentTarget.value}/></label>　<label><input type="checkbox" onChange={e=>sound=e.currentTarget.checked}/>声音</label><Help/>{/MicroMessenger/i.test(navigator.userAgent)&&<p>点右上角，在浏览器打开。</p>}<button onClick={()=>{try{play()}catch(e){error(e)}}}>进入游戏</button></article></div>,root)}
-function play(){const p=P.loadProgress(localStorage);localStorage.setItem('lake.avatar',JSON.stringify([species,fur]));const canvas=document.createElement('canvas');view.replaceChildren(canvas);let stopped=false;const fatal=(e:unknown)=>{stopped=true;error(e)};const world=createWorld(canvas,{onError:fatal,onBoundary:()=>fish.hint='前方区域尚未开放'});world.setAppearance(species,fur);world.setOpened(p.opened);
- const showDrops=(thrown?:number)=>world.setDrops((p.drops??[]).map(d=>({id:d.id,x:d.x,y:d.y,z:d.z,...dropView(d)})),thrown);showDrops();
- let rows=inventoryItems(p);const bar=restoreBar(p,rows);
- const held=()=>rows.find(r=>r.id===bar.slots[bar.selected]);
- const audio=sound?new AudioContext():null;if(audio)void audio.resume();const save=()=>{try{rows=inventoryItems(p);const ids=new Set(rows.map(r=>r.id));bar.slots=bar.slots.map(id=>id&&ids.has(id)?id:null);P.saveProgress(localStorage,p)}catch(e){fatal(e)}};const fish=new Fishing(p,save,()=>{navigator.vibrate?.(60);if(audio){const tone=audio.createOscillator(),gain=audio.createGain();gain.gain.value=.075;tone.frequency.value=760;tone.connect(gain).connect(audio.destination);tone.start();tone.stop(audio.currentTime+.13)}});
- let panel='',emote:'idle'|'sit'|'wave'='idle',emoteEnd=0;let controls:ReturnType<typeof bindInput>;function close(){panel='';if(fish.phase==='show')fish.phase='idle';draw()}
- function pick(i:number){if(fish.phase!=='idle')return;bar.selected=i;const row=held();fish.hint='';if(row&&(row.kind==='rod'||row.kind==='bait'||row.kind==='tackle')&&!P.equipItem(p,row.sourceId as P.Item))fish.hint='当前鱼竿不能安装这件物品';save();draw()}
- function equip(id:P.Item){if(!P.equipItem(p,id))return;if(P.SHOP[id].slot==='rod'){const i=bar.slots.indexOf(`item:${id}`);if(i>=0)bar.selected=i;else bindSlot(bar,`item:${id}`,bar.selected)}save();draw()}
- let selected:string|undefined,manual:string|undefined;
- function action(a:Action,id=selected){if(stopped)return;if(a==='back'){if(panel)close();else if(fish.phase!=='idle')fish.cancel();return}if(panel||fish.phase!=='idle')return;
- if(a==='interact'){const target=world.nearby().targets.find(t=>t.id===id);if(!target)return;
-   if(target.id==='shop'||target.id==='board')panel=target.id;
-   else if(target.id.startsWith('drop:')){const d=P.pickUp(p,Number(target.id.slice(5)),target.distance);if(d){const ref=P.dropRef(d);save();if(rows.some(r=>r.id===ref)&&!bar.slots.includes(ref)){const free=bar.slots.indexOf(null);if(free>=0)bar.slots[free]=ref;save()}showDrops();fish.hint=`捡起${dropView(d).label}`}}
-   else{const reward=P.openChest(p,target.id,target.distance);if(reward){save();world.setOpened(p.opened);fish.hint=`开箱：${reward.coins} 金币，材料已入包`}}}
- else if(a==='previous'||a==='next'){const list=world.nearby().targets;if(list.length<2)return;const i=list.findIndex(t=>t.id===selected);manual=list[(i+(a==='next'?1:-1)+list.length)%list.length].id}
- else if(a==='drop'){const row=held();if(!row){fish.hint='手上没有东西';draw();return}const d=P.dropOne(p,row.id,world.dropSpot());if(!d){fish.hint='地上东西太多了，先捡一些';draw();return}save();showDrops(d.id);const left=rows.find(r=>r.id===row.id);fish.hint=`扔出${row.name}${left?`，还剩 ${left.quantity}`:''}`}
- else if(a==='jump')world.jump();else if(a==='wave'||a==='sit'){emote=emote===a?'idle':a;emoteEnd=a==='wave'?performance.now()+1400:Infinity}else panel=a;if(panel)controls?.reset();draw()}
- const titles:Record<string,string>={bag:'背包',shop:'湖畔商店',journal:'鱼图鉴',map:'区域地图',help:'操作说明',board:'小镇公告板',show:'本次鱼获'};
- function draw(){if(stopped)return;const n=world.nearby(),pos=world.position(),env=environment(),q=fish.chase,c=fish.cast;let body:ComponentChildren=null;if(panel==='bag')body=<Backpack rows={rows} p={p} slots={bar.slots.map(id=>rows.find(r=>r.id===id))} index={bar.selected} assign={(id,i)=>{bindSlot(bar,id,i);pick(i)}} swap={(a,b)=>{swapSlots(bar,a,b);pick(bar.selected)}} clear={i=>{bar.slots=bar.slots.map((s,j)=>j===i?null:s);pick(bar.selected)}} equip={equip}/>;else if(panel==='shop'){const old=p.equipped.rod;body=<Shop p={p} changed={()=>{if(p.equipped.rod&&old!==p.equipped.rod)equip(p.equipped.rod as P.Item);else{save();draw()}}}/>}else if(panel==='journal')body=journal(p);else if(panel==='map'||panel==='board')body=<><p>小镇广场在中央，商店在广场西侧（−10, −3）。南面大湖，东口小河经木桥流向东南的南湖；西林里有池塘，北坡和东北岩台地势较高。</p><p>岸边、码头、木桥和踏石上都能钓鱼。地图边缘的倒树之外暂未开放。</p><p>当前位置 {pos.x.toFixed(1)}, {pos.z.toFixed(1)} 米　已开 {p.opened.length} / {P.CHESTS.length}</p></>;else if(panel==='help')body=<Help/>;else if(panel==='show'&&fish.card){const k=fish.card;body=<p>🐟 {k.name} · {k.weightG/1000} kg · {k.lengthCm} cm · {F.qualityNames[k.quality]}　{k.newRecord&&'新纪录！'} {k.perfect&&'PERFECT!'} 经验 +{k.xp} {k.treasure&&`宝箱：${({gold:'金币',worm:'蚯蚓','shell-ornament':'贝壳挂饰'})[k.treasure.item]} ×${k.treasure.quantity}`}</p>}
- const targets=fish.phase==='idle'?n.targets:[];if(!targets.some(t=>t.id===manual))manual=undefined;
- selected=manual??targets.reduce<(typeof targets)[number]|undefined>((best,t)=>!best||t.distance<best.distance?t:best,undefined)?.id;
- const inHand=held(),rodHint=inHand?.kind==='rod'?'':p.equipped.rod?'选择鱼竿快捷槽才能抛竿': Object.keys(F.rods).some(id=>p.items[id as P.Item])?'打开背包装备鱼竿':'先到广场西侧商店购买竹竿';
- const castLabel={idle:n.fish&&inHand?.kind==='rod'?'按住钓鱼':'',charge:'松开抛竿',wait:'等待咬钩',bite:'立即提竿',chase:'按住上升',show:''}[fish.phase];
- world.setHeld(inHand?{kind:inHand.kind,sourceId:inHand.sourceId}:null);paintHUD(root,{hotbar:<Hotbar slots={bar.slots.map(id=>rows.find(r=>r.id===id))} index={bar.selected} pick={pick}/>,place:zoneAt(pos.x,pos.z)+(n.fish?' · 水边':''),sky:`${periods[env.time]} · ${env.weather==='rain'?'雨':'晴'}`,coins:p.coins,level:P.fishingLevel(p),targets,selected,castLabel,hint:fish.hint||rodHint,modal:!!panel,power:fish.phase==='charge'?F.castPower(fish.frame):undefined,meter:fish.phase==='chase'&&q&&c?{fish:q.fish/1000,center:(q.bottom+c.chase.box/2)/1000,height:c.chase.box/1000,progress:q.progress/10000,treasure:q.chest!==null&&q.frame>=q.chestFrame&&q.chestTicks<45?q.chest/1000:undefined}:undefined},action,panel?{title:titles[panel],body,close}:undefined)}
- draw();controls=bindInput(view,root.querySelector('#stick')!,root.querySelector('#cast')!,{enabled:()=>!panel&&!stopped&&!portrait.matches,fishing:()=>fish.phase!=='idle',action,selectSlot:pick,cycleSlot:step=>pick((bar.selected+step+9)%9),hold:on=>{if(on&&fish.phase==='idle'&&held()?.kind!=='rod'){fish.hint='选择鱼竿快捷槽才能抛竿';return}fish.press(on,world.nearby().fish)},cancel:()=>{if(fish.phase!=='idle'&&fish.phase!=='show')fish.cancel()},look:(dx,dy)=>world.look(dx,dy),zoom:d=>world.zoomBy(d)});
- let last=performance.now(),acc=0,lastUI=0;function reset(){controls.reset();world.setMove(0,0);if(fish.phase!=='show'&&fish.phase!=='idle')fish.cancel();acc=0;last=performance.now()}document.addEventListener('visibilitychange',reset);window.addEventListener('blur',reset);portrait.addEventListener('change',reset);
- function tick(t:number){if(stopped)return;const dt=Math.min(150,t-last);last=t;const m=controls.sample();if(m.x||m.y||t>emoteEnd)emote='idle';if(!document.hidden&&!portrait.matches&&!panel){world.setMove(m.x,m.y,m.run);acc+=dt;while(acc>=1000/60){fish.step();acc-=1000/60}if(fish.phase==='show'){panel='show';controls.reset()}}else world.setMove(0,0);
- world.setAction(({idle:emote,charge:'cast',wait:'wait',bite:'wait',chase:'reel',show:'show'} as const)[fish.phase]);world.setFishingCue(fish.cast?.power??0,fish.phase==='bite',fish.phase==='wait'&&!!fish.cast&&F.castPhase(fish.cast,fish.frame)==='false-tug',fish.card?.lengthCm??30);
- if(t-lastUI>=32){draw();lastUI=t}requestAnimationFrame(tick)}requestAnimationFrame(tick)}
-const portrait=matchMedia('(orientation:portrait) and (any-pointer:coarse)');try{const a=JSON.parse(localStorage.getItem('lake.avatar')??'null');if(a&&['cat','rabbit','bear'].includes(a[0])&&/^#[0-9a-f]{6}$/i.test(a[1]))[species,fur]=a;intro()}catch(e){error(e)}
+import { render } from 'preact';
+import { useState } from 'preact/hooks';
+import type { Account, Appearance } from '@lake/shared/online';
+import { Help } from './hud';
+import { authenticate, findAccount, logout } from './online';
+import { playGame } from './play';
+import './game.css';
+
+const root = document.querySelector<HTMLElement>('#hud')!;
+const view = document.querySelector<HTMLElement>('#view')!;
+const starter: Appearance = { species: 'cat', fur: '#e6ac77' };
+const browserHint = /MicroMessenger/i.test(navigator.userAgent);
+const messageOf = (err: unknown) => err instanceof Error ? err.message : String(err);
+let welcome = 0;
+
+function savedAppearance(): Appearance {
+  try {
+    const a: unknown = JSON.parse(localStorage.getItem('lake.avatar') ?? 'null');
+    if (Array.isArray(a) && (a[0] === 'cat' || a[0] === 'rabbit' || a[0] === 'bear') && /^#[0-9a-f]{6}$/i.test(a[1]))
+      return { species: a[0], fur: a[1] };
+  } catch { /* 浏览器不可用时仍可尝试联机。 */ }
+  return starter;
+}
+
+function AvatarFields({ appearance, change }: { appearance: Appearance; change: (a: Appearance) => void }) {
+  return <div class="avatar-fields">
+    <label>动物 <select value={appearance.species} onChange={e => change({ ...appearance, species: e.currentTarget.value as Appearance['species'] })}>
+      <option value="cat">猫</option><option value="rabbit">兔</option><option value="bear">熊</option>
+    </select></label>
+    <label>毛色 <input type="color" value={appearance.fur} onInput={e => change({ ...appearance, fur: e.currentTarget.value })}/></label>
+  </div>;
+}
+
+function StartScreen({ initialMessage = '', online = false }: { initialMessage?: string; online?: boolean }) {
+  const [mode, setMode] = useState<'title' | 'login' | 'register'>(online ? 'login' : 'title');
+  const [appearance, setAppearance] = useState(savedAppearance);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [sound, setSound] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(initialMessage);
+
+  async function run(operation: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true); setMessage('');
+    try { await operation(); }
+    catch (err) { setMessage(messageOf(err)); }
+    finally { setBusy(false); }
+  }
+  const enter = (player?: Account) => playGame({ root, view, sound, account: player,
+    appearance: player?.appearance ?? appearance, exit: (reason, online) => showTitle(reason, online) });
+  const selectOnline = () => {
+    setMode('login');
+    void run(async () => setAccount(await findAccount()));
+  };
+
+  return <div class="shade"><article class="start-screen">
+    <small>摸鱼农场 / {mode === 'title' ? '第 1 版试玩' : '联机'}</small>
+    <h1>湖边钓鱼</h1>
+    {mode === 'title' ? <>
+      <p>沿湖岸、码头和木桥钓鱼，去广场西侧买装备，也可以到林间寻宝。</p>
+      <AvatarFields appearance={appearance} change={setAppearance}/>
+      <label><input type="checkbox" checked={sound} onChange={e => setSound(e.currentTarget.checked)}/> 声音</label>
+      <div class="start-actions">
+        <button disabled={busy} onClick={selectOnline}>进入联机</button>
+        <button disabled={busy} onClick={() => void run(() => enter())}>单机试玩</button>
+      </div>
+      <p class="muted">联机与单机使用独立存档，不覆盖彼此。</p>
+      <details><summary>操作说明</summary><Help/></details>
+    </> : account ? <>
+      <p>欢迎回来，<strong>{account.nickname}</strong>。将从联机存档继续。</p>
+      <div class="start-actions">
+        <button disabled={busy} onClick={() => void run(() => enter(account))}>进入小镇</button>
+        <button disabled={busy} onClick={() => void run(async () => { await logout(); setAccount(null); })}>退出登录</button>
+        <button disabled={busy} onClick={() => { setMode('title'); setMessage(''); }}>返回</button>
+      </div>
+    </> : <>
+      <p>{mode === 'login' ? '登录后与朋友在同一张地图里钓鱼。' : '创建账号并选择联机角色。'}</p>
+      <form class="account-form" onSubmit={e => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        void run(async () => {
+          const player = await authenticate(mode, String(data.get('nickname') ?? ''), String(data.get('password') ?? ''), appearance);
+          setAccount(player);
+          await enter(player);
+        });
+      }}>
+        <label>昵称 <input name="nickname" autoComplete="username" minLength={2} maxLength={40} required/></label>
+        <label>密码 <input key={mode} name="password" type="password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} minLength={8} maxLength={128} required/></label>
+        {mode === 'register' && <AvatarFields appearance={appearance} change={setAppearance}/>}
+        <div class="start-actions">
+          <button disabled={busy} type="submit">{mode === 'login' ? '登录并进入' : '注册并进入'}</button>
+          <button disabled={busy} type="button" onClick={() => { setMessage(''); setMode(mode === 'login' ? 'register' : 'login'); }}>
+            {mode === 'login' ? '创建账号' : '已有账号'}
+          </button>
+          <button disabled={busy} type="button" onClick={() => { setMessage(''); setMode('title'); }}>返回</button>
+        </div>
+      </form>
+    </>}
+    {busy && <p role="status">正在连接…</p>}
+    {message && <p class="game-notice" role="alert">{message}</p>}
+    {browserHint && <p>点右上角，在浏览器打开。</p>}
+  </article></div>;
+}
+
+function showTitle(message?: string, online?: boolean) {
+  render(<StartScreen key={++welcome} initialMessage={message} online={online}/>, root);
+}
+
+showTitle();

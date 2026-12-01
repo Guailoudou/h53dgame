@@ -1,9 +1,6 @@
 import * as F from '@lake/shared/fishing';
 import * as P from '@lake/shared/progress';
-export const periods={morning:'早',noon:'午',evening:'晚',night:'夜'};
-export function environment(now=Date.now()){const n=Math.floor(now/120000);return {time:(Object.keys(periods) as F.TimeOfDay[])[n%4],weather:(Math.floor(n/4)%2?'rain':'sunny') as F.Weather}}
-export const day=()=>Math.floor(Date.now()/86400000);
-export function offer(p:P.Progress,id:string){const f=F.fishCatalog.find(f=>f.id===id)!;const today=Math.max(day(),p.market.day);return {day:today,specialId:P.dailySpecial(F.fishCatalog.map(f=>f.id),today),basePrice:f.basePrice,baseKg:f.baseWeightG/1000}}
+import { day, environment } from '@lake/shared/clock';
 export class Fishing {
  phase:'idle'|'charge'|'wait'|'bite'|'chase'|'show'='idle';frame=0;held=false;cast?:F.Cast;chase?:F.ChaseState;card?:F.CatchCard;hint='';spent?:F.Equipment['bait'];
  constructor(readonly p:P.Progress,readonly save:()=>void,readonly beep:()=>void){}

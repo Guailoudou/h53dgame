@@ -1,1 +1,1 @@
-{"name":"@lake/client","private":true,"type":"module","dependencies":{"three":"0.180.0","preact":"^10.27.2","@lake/shared":"*"}}
+{"name":"@lake/client","private":true,"type":"module","dependencies":{"three":"0.180.0","preact":"^10.27.2","@lake/shared":"*","@colyseus/sdk":"0.18.10"}}

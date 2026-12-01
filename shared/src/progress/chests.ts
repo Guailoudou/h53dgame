@@ -6,7 +6,7 @@ const tiers = {
   gold: { materials: { ironOre: 4, ruby: 1 }, min: 1300, max: 1500 },
 } as const
 export type ChestTier = keyof typeof tiers
-/** 第 1 版开放区共 8 个（地图 v2）：4 木 / 3 铁 / 1 金。坐标只在客户端地图层。 */
+/** 第 1 版开放区共 8 个（地图 v2）：4 木 / 3 铁 / 1 金。坐标在共享地图层。 */
 export const CHESTS = ([
   ['v2-01','wood'], ['v2-02','wood'], ['v2-03','wood'], ['v2-04','wood'],
   ['v2-05','iron'], ['v2-06','iron'], ['v2-07','gold'], ['v2-08','iron'],

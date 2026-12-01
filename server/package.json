@@ -1,1 +1,13 @@
-{"name":"@lake/server","private":true,"type":"module","exports":"./index.ts","dependencies":{"@lake/shared":"*"}}
+{
+  "name": "@lake/server",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lake/shared": "*",
+    "@colyseus/core": "0.18.30",
+    "@colyseus/ws-transport": "0.18.5",
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": { "@types/pg": "^8.15.6" }
+}
