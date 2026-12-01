@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: lake
+      POSTGRES_DB: lake
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lake -d lake"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+  server:
+    build:
+      context: .
+      target: game-server
+    environment:
+      HOST: 0.0.0.0
+      PORT: 2567
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      TRUST_PROXY: 'true'
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: lake
+      PGDATABASE: lake
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    stop_grace_period: 25s
+    restart: unless-stopped
+  web:
+    build:
+      context: .
+      target: game-web
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      - server
+    restart: unless-stopped
+volumes:
+  postgres-data:
