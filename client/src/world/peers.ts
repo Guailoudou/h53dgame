@@ -120,7 +120,6 @@ export function createPeers(scene: T.Scene, parent: HTMLElement) {
 
   function draw(stamp: number, camera: T.Camera, width: number, height: number, local: Pose, localId?: string) {
     if (!entries.size && !bubbles.size) return;
-    camera.updateMatrixWorld();
     const candidateBubbles: { row: Bubble[]; x: number; y: number; d2: number }[] = [];
     for (const [id, row] of bubbles) {
       const live = row.filter(({ el, expires }) => {

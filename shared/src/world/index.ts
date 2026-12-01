@@ -1,3 +1,5 @@
+import { GOMOKU_TABLES, TABLE_DEPTH, TABLE_REACH, TABLE_SEAT_OFFSET, TABLE_WIDTH } from '../gomoku.ts';
+import type { Stone, TableSpot } from '../gomoku.ts';
 import type { Pose } from '../online.ts';
 
 // 单位米，+z 向南；最终世界范围两轴都是 [-256,256)。第 1 版开放区约 168m × 168m。
@@ -88,6 +90,13 @@ export function floorAt(x: number, z: number) {
   for (const p of platforms) if (inside(x,z,p,.12)) floor = Math.max(floor,p.top);
   return floor;
 }
+const tableBounds = (table: TableSpot): Box => ({ x: table.x, z: table.z, w: TABLE_WIDTH, d: TABLE_DEPTH });
+export function tableSeatPose(table: TableSpot, color: Stone): Pose {
+  const { x } = table, z = table.z + (color === 1 ? -TABLE_SEAT_OFFSET : TABLE_SEAT_OFFSET);
+  return { x, z, y: floorAt(x, z), yaw: color === 1 ? 0 : Math.PI };
+}
+export const tableDistance = (table: TableSpot, { x, y, z }: Pick<Pose, 'x' | 'y' | 'z'>) =>
+  Math.hypot(x - table.x, z - table.z, y - floorAt(table.x, table.z));
 export const chests = chestSpots.map(([id,x,z]) => ({id,x,z,y:floorAt(x,z)}));
 const hash = (i: number) => { const s = Math.sin(i*127.1+311.7)*43758.5453; return s-Math.floor(s); };
 const forests: [number,number,number,number][] = [[-52,6,24,.9],[-44,-42,22,1],[-58,72,24,.8],[66,14,18,.7],[70,-48,16,.6],[-22,-46,14,.5],[20,-44,16,.6],[74,72,14,.7],[-72,-12,12,.8],[-10,96,14,.5]];
@@ -109,6 +118,7 @@ export function passable(x: number, z: number, feet: number) {
   const floor = floorAt(x,z);
   if (shore(x,z) < .3 && !platforms.some(p => inside(x,z,p,.12) && p.top >= feet-.5)) return false;
   if (houses.some(h => inside(x,z,h,.35)) || inside(x,z,{...board,w:2.1,d:.4},.25) || Math.hypot(x-fountain.x,z-fountain.z) < fountain.r) return false;
+  if (GOMOKU_TABLES.some(t => inside(x, z, tableBounds(t), .3))) return false;
   for (const [tx,tz] of trees) if (Math.abs(x-tx) < .6 && Math.abs(z-tz) < .6 && Math.hypot(x-tx,z-tz) < .55 && feet < ground(tx,tz)+3) return false;
   for (const [rx,rz,r,h] of rocks) if (Math.hypot(x-rx,z-rz) < r*.85 && feet < ground(rx,rz)+h-.1) return false;
   return floor <= feet+.32;
@@ -121,6 +131,12 @@ export const WALK_SPEED = 3.7, RUN_SPEED = 6.2;
 const GRAVITY = 18, JUMP_SPEED = 7.9, MAX_STEP = 1 / 60;
 
 export function createMotion(pose?: Pose): Motion {
+  // An existing V1 save may be inside the footprint of a new chess table.
+  if (pose) {
+    const { x, z } = pose;
+    const table = GOMOKU_TABLES.find(t => inside(x, z, tableBounds(t), .3));
+    if (table) pose = tableSeatPose(table, z < table.z ? 1 : 2);
+  }
   const x = pose?.x ?? SPAWN.x, z = pose?.z ?? SPAWN.z, floor = floorAt(x,z);
   const y = Math.max(floor,pose?.y ?? floor);
   return {x,y,z,yaw:pose?.yaw ?? 0,verticalSpeed:0,air:y>floor};
@@ -191,6 +207,10 @@ export function nearbyAt(x: number, y: number, z: number, opened: ReadonlySet<st
   const shopDistance = Math.hypot(x+10,z+2.9), boardDistance = Math.hypot(x-board.x,z-board.z);
   if (shopDistance < 3) targets.push({id:'shop',label:'进入商店',distance:shopDistance});
   if (boardDistance < 3) targets.push({id:'board',label:'读公告',distance:boardDistance});
+  for (const table of GOMOKU_TABLES) {
+    const distance = tableDistance(table, {x,y,z});
+    if (distance <= TABLE_REACH) targets.push({id:table.id,label:table.name,distance});
+  }
   for (const c of chests) { const distance = Math.hypot(c.x-x,c.y-y,c.z-z); if (!opened.has(c.id) && distance <= 3) targets.push({id:c.id,label:`开启宝箱 ${c.id.slice(-2)}`,distance}); }
   return {fish:fishable(x,z),targets};
 }

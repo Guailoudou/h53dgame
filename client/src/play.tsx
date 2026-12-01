@@ -2,10 +2,14 @@ import { render, type ComponentChildren } from 'preact';
 import * as F from '@lake/shared/fishing';
 import * as P from '@lake/shared/progress';
 import { environment, offer, periods } from '@lake/shared/clock';
+import { emptyTable, opposite, placeStone, tableSpot, tableStatus } from '@lake/shared/gomoku';
+import type { TableCommand, TableId, TableSpot, TableSummary, TableView, TableVisit } from '@lake/shared/gomoku';
+import { tableSeatPose } from '@lake/shared/world';
 import { MOVE_HZ } from '@lake/shared/online';
 import type { Account, Appearance, AvatarAction, FishingView, ProgressCommand } from '@lake/shared/online';
 import { CHAT_HISTORY_LIMIT, sponsorEmote } from '@lake/shared/town';
 import type { ChatLine } from '@lake/shared/town';
+import { GomokuPanel } from './gomoku/GomokuPanel';
 import { Help, paintHUD } from './hud';
 import { bindInput, type Action } from './input';
 import { inventoryItems } from './inventory';
@@ -22,7 +26,7 @@ import { createWorld, zoneAt } from './world';
 
 const portrait = matchMedia('(orientation:portrait) and (any-pointer:coarse)');
 const titles = { bag: '背包', shop: '湖畔商店', journal: '鱼图鉴', map: '区域地图', help: '操作说明',
-  board: '小镇公告板', show: '本次鱼获', menu: '游戏菜单', chat: '小镇聊天', emotes: '表情', thanks: '小镇感谢墙' };
+  board: '小镇公告板', show: '本次鱼获', menu: '游戏菜单', chat: '小镇聊天', emotes: '表情', thanks: '小镇感谢墙', gomoku: '五子棋' };
 type Panel = keyof typeof titles;
 const emptyFish = (): FishingView => ({ phase: 'idle', hint: '' });
 
@@ -39,6 +43,9 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
   let emote: 'idle' | 'sit' | 'wave' = 'idle', emoteUntil = 0, jumpPending = false;
   let controls: ReturnType<typeof bindInput> | undefined;
   let online: OnlineGame | undefined, remoteFish = emptyFish();
+  const tableSummaries = new Map<TableId, TableSummary>();
+  let tableId: TableId | undefined, tableVisit: TableVisit | undefined, localTable: TableView | undefined;
+  let tableBusy = false, tableError = '', tableRequest = 0;
   let worldChat: ChatLine[] = [], nearChat: ChatLine[] = [], sponsorMonths: string[] = [];
   let fund: PublicFund | undefined, thanks: PublicThanks[] | undefined, townError = '';
   let townLoad = 0;
@@ -105,7 +112,17 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
         remoteFish = emptyFish();
         jumpPending = false;
         emote = 'idle';
-        if (started) notify('已重新连接');
+        tableSummaries.clear();
+        for (const summary of state.tables ?? []) updateTableSummary(summary);
+        const wasAtTable = panel === 'gomoku';
+        clearTable();
+        if (state.tableVisit) {
+          panel = 'gomoku';
+          tableId = state.tableVisit.view.tableId;
+          showTableVisit(state.tableVisit);
+          controls?.reset();
+        }
+        if (started) notify(wasAtTable && !state.tableVisit ? '已重新连接，原棋桌已离开' : '已重新连接');
       },
       frame(frame, peers) { world.reconcile(frame.self); world.setPeers(peers); },
       progress(update) {
@@ -124,6 +141,8 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
         const icon = sponsorEmote(signal.id);
         if (icon) world.bubble(signal.senderId, `${icon.symbol} ${icon.label}`, 5000);
       },
+      tableSummary: updateTableSummary,
+      tableVisit: showTableVisit,
       disconnected() {
         remoteFish = emptyFish();
         emote = 'idle';
@@ -145,7 +164,7 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
     if (!stopped && reply.error) notify(reply.error);
   }
   function changeBar(i: number, change?: (bar: NonNullable<P.Progress['hotbar']>) => void) {
-    if (stopped || phase() !== 'idle') return;
+    if (stopped || tableId || phase() !== 'idle') return;
     if (online) {
       if (online.busy) return;
       const next = { slots: [...bar.slots], selected: i };
@@ -188,9 +207,88 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
     const left = rows.find(r => r.id === row.id);
     notify(`扔出${row.name}${left ? `，还剩 ${left.quantity}` : ''}`);
   }
+  function updateTableSummary(summary: TableSummary) {
+    tableSummaries.set(summary.id, summary);
+    world.setTableSummary(summary);
+  }
+  function showTableVisit(visit: TableVisit) {
+    if (panel !== 'gomoku' || visit.view.tableId !== tableId ||
+      (tableVisit && visit.view.revision <= tableVisit.view.revision)) return;
+    const arrived = tableVisit?.mode !== 'sit' && visit.mode === 'sit';
+    tableVisit = visit;
+    tableError = '';
+    stopAtTable();
+    const spot = tableSpot(tableId);
+    if (arrived && spot && account) {
+      const side = visit.view.seats[0]?.id === account.id ? 1 : 2;
+      world.reconcile(tableSeatPose(spot, side), true);
+    }
+  }
+  function stopAtTable() {
+    world.setMove(0, 0);
+    emote = 'idle';
+    jumpPending = false;
+  }
+  function clearTable() {
+    if (panel === 'gomoku') panel = '';
+    tableId = tableVisit = localTable = undefined;
+    tableBusy = false;
+    tableError = '';
+    tableRequest++;
+  }
+  async function tableCommand(command: TableCommand) {
+    if (!online || tableBusy || !tableId || panel !== 'gomoku') return;
+    const request = ++tableRequest;
+    tableError = '';
+    tableBusy = true;
+    draw();
+    const reply = await online.table(command);
+    if (stopped || request !== tableRequest) return;
+    tableBusy = false;
+    if (reply.visit) showTableVisit(reply.visit);
+    if (reply.error) tableError = reply.error;
+    else if (command.kind === 'leave') clearTable();
+    draw();
+  }
+  function openTable(spot: TableSpot) {
+    clearTable();
+    panel = 'gomoku';
+    tableId = spot.id;
+    stopAtTable();
+    if (online) void tableCommand({ kind: 'visit', id: spot.id, mode: 'watch' });
+    else {
+      world.reconcile(tableSeatPose(spot, world.position().z < spot.z ? 1 : 2), true);
+      resetLocalTable();
+    }
+  }
+  function resetLocalTable() {
+    if (!online && tableId && panel === 'gomoku') localTable = { ...emptyTable(tableId), phase: 'playing' };
+  }
+  function moveAtTable(index: number) {
+    if (online) {
+      const v = tableVisit?.view;
+      if (tableVisit?.mode === 'sit' && v?.phase === 'playing' && v.matchId)
+        void tableCommand({ kind: 'move', matchId: v.matchId, ply: v.ply, index });
+      return;
+    }
+    if (localTable?.phase !== 'playing') return;
+    const { board, turn, ply, revision } = localTable, next = placeStone(board, index, turn);
+    if (!next) return;
+    localTable = { ...localTable, ...next, last: index, revision: revision + 1, ply: ply + 1,
+      phase: next.result ? 'finished' : 'playing', turn: next.result ? turn : opposite(turn) };
+  }
+  function sitAtTable() {
+    if (tableId) void tableCommand({ kind: 'visit', id: tableId, mode: 'sit' });
+  }
+  function resignAtTable() {
+    const matchId = tableVisit?.view.matchId;
+    if (matchId) void tableCommand({ kind: 'resign', matchId });
+  }
   function interact(id: string | undefined) {
     const target = world.nearby().targets.find(t => t.id === id);
     if (!target) return;
+    const spot = tableSpot(target.id);
+    if (spot) { openTable(spot); return; }
     if (target.id === 'shop' || target.id === 'board') {
       panel = target.id;
       if (online && target.id === 'board') void loadTown('board');
@@ -230,6 +328,18 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
     if (offline) offline.cancel(); else online?.fishCancel();
   }
   function close() {
+    if (panel === 'gomoku') {
+      if (tableBusy) return;
+      if (online && !online.ready && tableVisit?.mode === 'sit') {
+        tableError = '重连后可以离开棋桌';
+        draw();
+        return;
+      }
+      if (online?.ready && tableVisit && tableId) { void tableCommand({ kind: 'leave', id: tableId }); return; }
+      clearTable();
+      draw();
+      return;
+    }
     if (panel === 'thanks') {
       panel = 'board';
       void loadTown('board');
@@ -328,10 +438,20 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
           break;
         }
         // The offline board still displays the map guide.
-      case 'map': body = <><p>小镇广场在中央，商店在广场西侧（−10, −3）。南面大湖，东口小河经木桥流向东南的南湖；西林里有池塘，北坡和东北岩台地势较高。</p>
+      case 'map': body = <><p>小镇广场在中央，商店在广场西侧（−10, −3），五子棋桌在广场东侧（10, −1.5 附近）。南面大湖，东口小河经木桥流向东南的南湖；西林里有池塘，北坡和东北岩台地势较高。</p>
         <p>岸边、码头、木桥和踏石上都能钓鱼。地图边缘的倒树之外暂未开放。</p>
         <p>当前位置 {pos.x.toFixed(1)}, {pos.z.toFixed(1)} 米　已开 {p.opened.length} / {P.CHESTS.length}</p></>; break;
       case 'help': body = <Help/>; break;
+      case 'gomoku': {
+        const v = tableVisit?.view ?? localTable;
+        body = v ? <GomokuPanel view={v} mode={tableVisit?.mode ?? 'sit'} accountId={account?.id}
+          local={!online} now={now} ready={!online || online.ready} busy={tableBusy} error={tableError}
+          onMove={moveAtTable} onSit={sitAtTable} onResign={resignAtTable} onReset={resetLocalTable}/>
+          : <><p role="status">{tableError || (online?.ready ? '正在打开棋桌…' : '正在重新连接…')}</p>
+            {tableError && tableId && <button disabled={!online?.ready || tableBusy}
+              onClick={() => tableId && void tableCommand({ kind: 'visit', id: tableId, mode: 'watch' })}>重新查看棋桌</button>}</>;
+        break;
+      }
       case 'menu': body = <><p>{account ? `联机 · ${account.nickname} · ${online?.ready ? '已连接' : '重连中'}` : '单机试玩 · 进度保存在此浏览器'}</p>
         <details><summary>操作说明</summary><Help/></details>
         <div class="start-actions"><button disabled={leaving} onClick={() => void leave(false)}>返回标题</button>
@@ -345,7 +465,10 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
         break;
       }
     }
-    const targets = fish.phase === 'idle' ? n.targets : [];
+    const targets = fish.phase === 'idle' ? n.targets.map(target => {
+      const spot = online && tableSpot(target.id);
+      return spot ? { ...target, label: `${spot.name} · ${tableStatus(tableSummaries.get(spot.id))}` } : target;
+    }) : [];
     if (!targets.some(t => t.id === manual)) manual = undefined;
     selected = manual ?? targets.reduce<(typeof targets)[number] | undefined>((best, t) => !best || t.distance < best.distance ? t : best, undefined)?.id;
     const rodHint = inHand?.kind === 'rod' ? '' : p.equipped.rod ? '选择鱼竿快捷槽才能抛竿' :
@@ -354,14 +477,19 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
       bite: '立即提竿', chase: '按住上升', settling: '正在结算', show: '' }[fish.phase];
     const status = online ? online.ready ? `联机 · ${account!.nickname}` : '联机 · 正在重连' : '单机试玩';
     const note = performance.now() < noticeUntil ? notice : '';
-    world.setHeld(inHand ? { kind: inHand.kind, sourceId: inHand.sourceId } : null);
+    world.setHeld(inHand && !tableId ? { kind: inHand.kind, sourceId: inHand.sourceId } : null);
     paintHUD(root, {
       hotbar: <Hotbar slots={slots} index={bar.selected} pick={changeBar}/>,
       place: zoneAt(pos.x, pos.z) + (n.fish ? ' · 水边' : ''), sky: `${periods[env.time]} · ${env.weather === 'rain' ? '雨' : '晴'}`,
       coins: p.coins, level: P.fishingLevel(p), targets, selected, castLabel,
       hint: online && !online.ready ? '连接已中断，正在尝试重新连接…' : note || fish.hint || rodHint,
       modal: !!panel, power: fish.power, meter: fish.meter, session: status, online: !!online,
-    }, action, panel ? { title: titles[panel], body: <>{body}{note && <p role="status" class="game-notice">{note}</p>}</>, close } : undefined);
+    }, action, panel ? {
+      title: (panel === 'gomoku' && tableSpot(tableId)?.name) || titles[panel],
+      body: <>{body}{panel !== 'gomoku' && note && <p role="status" class="game-notice">{note}</p>}</>,
+      close, blur: panel === 'gomoku', closeLabel: panel === 'gomoku' ? '离开棋桌' : undefined,
+      closeDisabled: panel === 'gomoku' && tableBusy,
+    } : undefined);
   }
   try {
     await online?.start();
@@ -416,7 +544,7 @@ export async function playGame({ root, view, appearance, sound, account, exit }:
       idle: emote, charge: 'cast', wait: 'wait', bite: 'wait', chase: 'reel', settling: 'reel', show: 'show',
     };
     world.setFishingCue(fish.castPower ?? 0, fish.phase === 'bite', !!fish.tug, fish.card?.lengthCm ?? 30);
-    world.setAction(avatar[fish.phase]);
+    world.setAction(localTable || tableVisit?.mode === 'sit' ? 'sit' : avatar[fish.phase]);
     if (t - lastUI >= 32) { draw(); lastUI = t; }
   }
   frame = requestAnimationFrame(tick);

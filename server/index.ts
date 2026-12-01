@@ -1,9 +1,12 @@
 import Fastify from 'fastify';
 import { LocalDriver, LocalPresence, matchMaker } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
+import { GOMOKU_TABLES } from '@lake/shared/gomoku';
+import type { TableId } from '@lake/shared/gomoku';
 import { accountRoutes, sameOrigin } from './accounts.ts';
 import { adminRoutes } from './admin.ts';
 import { PostgresStore } from './store.ts';
+import { TableRoom } from './table-room.ts';
 import { WorldRoom } from './world-room.ts';
 
 const port = Number(process.env.PORT ?? 2567);
@@ -31,12 +34,20 @@ async function shutdown() {
 
 try {
   await store.init();
-  // Only expose our authenticated seat route. The public generic room-creation
-  // endpoints aren't needed: edition 1 always has exactly one world.
+  // Only expose our authenticated world seat route. The private tables receive
+  // requests through that world connection and never accept direct joins.
   await matchMaker.setup(presence, driver);
   await matchMaker.accept();
   matchmakerReady = true;
-  matchMaker.defineRoomType('world', WorldRoom, { store });
+  matchMaker.defineRoomType('gomoku', TableRoom, { store });
+  const tables = new Map<TableId, TableRoom>();
+  for (const { id } of GOMOKU_TABLES) {
+    const listing = await matchMaker.createRoom('gomoku', { tableId: id });
+    const table = matchMaker.getLocalRoomById(listing.roomId);
+    if (!(table instanceof TableRoom)) throw new Error(`无法初始化棋桌 ${id}`);
+    tables.set(id, table);
+  }
+  matchMaker.defineRoomType('world', WorldRoom, { store, tables });
   const listing = await matchMaker.createRoom('world', {});
   const room = matchMaker.getLocalRoomById(listing.roomId) as WorldRoom;
   const lastJoin = new Map<string, number>();

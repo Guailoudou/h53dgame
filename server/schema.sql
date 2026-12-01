@@ -91,3 +91,19 @@ CREATE TABLE IF NOT EXISTS world_chat (
   text text NOT NULL CHECK (char_length(text) BETWEEN 1 AND 100),
   created_at timestamptz NOT NULL DEFAULT statement_timestamp()
 );
+
+-- V2: finished zero-stake Gomoku rounds. Existing player snapshots are unchanged.
+CREATE TABLE IF NOT EXISTS gomoku_matches (
+  id uuid PRIMARY KEY,
+  table_id text NOT NULL,
+  black_id uuid NOT NULL REFERENCES accounts(id),
+  white_id uuid NOT NULL REFERENCES accounts(id),
+  winner_id uuid REFERENCES accounts(id),
+  reason text NOT NULL CHECK (reason IN ('five', 'draw', 'resign', 'disconnect', 'abandoned')),
+  moves smallint[] NOT NULL CHECK (cardinality(moves) <= 225),
+  started_at timestamptz NOT NULL,
+  finished_at timestamptz NOT NULL,
+  CHECK (black_id <> white_id),
+  CHECK ((winner_id IS NULL) = (reason IN ('draw', 'abandoned'))),
+  CHECK (winner_id IS NULL OR winner_id IN (black_id, white_id))
+);

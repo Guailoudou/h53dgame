@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import {BOARD_SIZE,GOMOKU_TABLES,TABLE_DEPTH,TABLE_SEAT_OFFSET,TABLE_WIDTH} from '@lake/shared/gomoku';
 import {CHESTS} from '@lake/shared/progress';
 import {board,chests,floorAt,fountain,ground,houses,LIMIT,PATHS,pathDist,platforms,RIVER,rocks,shore,trees} from './map';
 
@@ -81,6 +82,19 @@ export function scenery(scene:T.Scene){
     for(const [fx,fz] of [[5,-14],[-5,-14],[14,-8],[-15,-9]]){const fy=ground(fx,fz);put('cyl',fx,fy+.25,fz,2.6,.5,2.6,0xb9a07a);for(let k=0;k<7;k++)put('blob',fx+Math.cos(k)*.8,fy+.62,fz+Math.sin(k)*.8,.45,.4,.45,[0xff8fa3,0xffd166,0xc9a7ff,0xffffff][k%4],0,0,0,false);}}
   {const by=ground(board.x,board.z);put('box',board.x,by+1.6,board.z,2.1,1.3,.22,wood);put('roof',board.x,by+2.5,board.z,3.2,.6,.9,0xe0775a,0,Math.PI/4);
     for(const s of [-1,1]){put('cyl',board.x+s*.85,by+.9,board.z,.16,1.8,.16,darkWood);put('box',board.x+s*.42,by+1.6,board.z+.13,.6,.8,.04,0xfff6e4,0,0,s*.06,false);}}
+  // —— 棋牌角：棋桌、棋盘和两侧木凳，共用场景的实例批次。
+  for (const {x,z} of GOMOKU_TABLES) {
+    const y=floorAt(x,z);
+    put('box',x,y+1.01,z,TABLE_WIDTH,.17,TABLE_DEPTH,wood);
+    for(const dx of [-.65,.65])for(const dz of [-.53,.53])put('box',x+dx,y+.46,z+dz,.18,.93,.18,darkWood);
+    put('box',x,y+1.12,z,1.24,.055,1.24,0xf3ca83);
+    for(let i=0;i<BOARD_SIZE;i++){const d=i/(BOARD_SIZE-1)-.5;
+      put('box',x+d,y+1.152,z,.008,.008,1,darkWood,0,0,0,false);
+      put('box',x,y+1.152,z+d,1,.008,.008,darkWood,0,0,0,false);}
+    for(const side of [-1,1]){const sz=z+side*TABLE_SEAT_OFFSET,sy=floorAt(x,sz);
+      put('box',x,sy+.1,sz,.66,.2,.48,darkWood);put('box',x,sy+.23,sz,.82,.1,.59,wood);}
+    shade(x,z,1.3);
+  }
   // —— 路边栅栏和指路牌。
   PATHS.forEach((path,pi)=>{for(let i=1;i<path.length;i++){const [ax,az]=path[i-1],[bx,bz]=path[i],len=Math.hypot(bx-ax,bz-az),ang=Math.atan2(bx-ax,bz-az);
     for(let t=4;t<len-2;t+=5){if(hash(pi*50+i*9+t)<.55)continue;const s=hash(t+i)<.5?-1:1,fx=ax+(bx-ax)*t/len+Math.cos(ang)*2.6*s,fz=az+(bz-az)*t/len-Math.sin(ang)*2.6*s;

@@ -1,16 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { ClientState, Room, type AuthContext, type Client } from '@colyseus/core';
+import { ClientState, CloseCode, Room, type AuthContext, type Client } from '@colyseus/core';
 import { day } from '@lake/shared/clock';
+import { TABLE_REACH, tableSpot } from '@lake/shared/gomoku';
+import type { TableId, TableReply, TableSummary } from '@lake/shared/gomoku';
 import { CHAT_HISTORY_LIMIT, CHAT_LIMIT, CHAT_RADIUS, KICK_BANNED, KICK_BY_ADMIN, sponsorEmote } from '@lake/shared/town';
 import type { ChatChannel, ChatLine, EmoteSignal, Restrictions, SponsorshipInput, TownReply } from '@lake/shared/town';
 import * as F from '@lake/shared/fishing';
 import * as P from '@lake/shared/progress';
 import { AOI_RADIUS, AWAY_MS, FADE_MS, KICK_REPLACED, KICK_SIGNED_OUT, MAX_PEERS, MOVE_HZ } from '@lake/shared/online';
 import type { Account, AvatarAction, FishingPhase, Pose, ProgressReply, RemotePlayer, Welcome, WorldFrame } from '@lake/shared/online';
-import { CHUNK, advanceMotion, castTarget, createMotion, fishable, type Motion, type MoveInput } from '@lake/shared/world';
+import { CHUNK, advanceMotion, castTarget, createMotion, fishable, tableDistance, tableSeatPose, type Motion, type MoveInput } from '@lake/shared/world';
 import { FishingTurn, type FinishedTurn } from './fishing-turn.ts';
 import { applyProgress, cleanBar, finite, object, selectedItem } from './game-progress.ts';
 import type { AccountSession, PostgresStore, ProgressChange } from './store.ts';
+import type { TableRoom } from './table-room.ts';
 import { restricted } from './town-store.ts';
 
 const stepMs = 1000 / MOVE_HZ;
@@ -36,6 +39,7 @@ interface Player {
   departure?: number;
   lastInput: number;
   lastCommand: number;
+  lastTableCommand: number;
   input: MoveInput;
   motion: Motion;
   progress: P.Progress;
@@ -46,6 +50,7 @@ interface Player {
   waveUntil: number;
   fishing: FishingTurn;
   lastFishView: string;
+  table?: TableId;
   seen: Map<string, RemotePlayer>;
   lastSaved: Pose;
   positionWrite: Promise<void>;
@@ -73,9 +78,16 @@ export class WorldRoom extends Room {
   private chatPending = 0;
   private mutations = new Map<string, Promise<void>>(); // One snapshot writer per account.
   private eventWrites = new Set<Promise<void>>();
+  private tables!: ReadonlyMap<TableId, TableRoom>;
+  private tableSummaries = new Map<TableId, TableSummary>();
 
-  async onCreate({ store }: { store: PostgresStore }) {
+  async onCreate({ store, tables }: { store: PostgresStore; tables: ReadonlyMap<TableId, TableRoom> }) {
     this.store = store;
+    this.tables = tables;
+    for (const [id, table] of tables) {
+      this.tableSummaries.set(id, table.summary());
+      table.changed = () => this.tableChanged(table);
+    }
     [this.restrictions, this.worldChat] = await Promise.all([
       store.town.activeRestrictions(), store.town.worldHistory(), this.refreshChatSettings(),
     ]);
@@ -84,11 +96,19 @@ export class WorldRoom extends Room {
       if (!p || p.ready) return;
       while (this.mutations.has(p.account.id)) await this.mutations.get(p.account.id);
       if (this.player(client) !== p || p.ready) return;
+      const table = p.table ? this.tables.get(p.table) : undefined;
+      table?.resume(p.account.id);
+      const visit = table?.visit(p.account.id);
+      // A player who disconnected during a match may return to its result if it is still on the table.
+      const tableVisit = visit && (visit.mode === 'sit' || (visit.view.result &&
+        visit.view.seats.some(seat => seat?.id === p.account.id))) ? visit : undefined;
+      if (!tableVisit) p.table = undefined;
       p.ready = true;
       p.lastInput = performance.now();
       return {
         pose: poseOf(p.motion), progress: p.progress, serverTime: Date.now(),
         chatHistory: this.worldChat, sponsorMonths: p.sponsorMonths,
+        tables: [...this.tableSummaries.values()], tableVisit,
       };
     });
     this.onMessage('move', (client, input: unknown) => {
@@ -99,7 +119,7 @@ export class WorldRoom extends Room {
       // A late frame can resume input, but cannot revive a turn interrupted by a gap.
       this.checkFishingHeartbeat(p, now);
       p.lastInput = now;
-      if (p.fishing.phase !== 'idle') return;
+      if (p.table || p.fishing.phase !== 'idle') return;
       p.input = { x: x / scale, z: z / scale, run: input.run === true, jump: p.input.jump || input.jump === true };
       if (x || z || p.input.jump) p.lastActive = now;
     });
@@ -116,7 +136,7 @@ export class WorldRoom extends Room {
     });
     this.onMessage('emote', (client, emote: unknown) => {
       const p = this.player(client);
-      if (!p?.ready || !p.visible || p.fishing.phase !== 'idle' || (emote !== 'idle' && emote !== 'sit' && emote !== 'wave')) return;
+      if (!p?.ready || !p.visible || p.table || p.fishing.phase !== 'idle' || (emote !== 'idle' && emote !== 'sit' && emote !== 'wave')) return;
       p.emote = emote;
       p.lastActive = performance.now();
       p.waveUntil = p.lastActive + 1400;
@@ -140,6 +160,7 @@ export class WorldRoom extends Room {
       this.broadcastSocial(p, 'town:emote', { id: emote.id, senderId: p.account.id, at: Date.now() }, true);
       return {};
     });
+    this.onMessage('table:command', (client, input: unknown) => this.tableCommand(this.player(client), input));
     this.onMessage('progress', (client, input: unknown) => this.progress(this.player(client), input));
     this.onMessage('fish:press', (client, held: unknown) => this.fishPress(this.player(client), held));
     this.onMessage('fish:cancel', client => {
@@ -173,8 +194,9 @@ export class WorldRoom extends Room {
     if (this.revoked.has(session.key) || session.expiresAt <= Date.now()) throw new Error('登录已失效');
     if (this.isBanned(id)) throw new Error('此账号已被封禁');
     if (p.client) {
-      this.sessions.delete(p.client.sessionId);
-      p.client.leave(KICK_REPLACED, 'another connection');
+      const replaced = p.client;
+      this.detach(p);
+      replaced.leave(KICK_REPLACED, 'another connection');
     }
     this.pause(p);
     Object.assign(p, {
@@ -184,12 +206,13 @@ export class WorldRoom extends Room {
     this.sessions.set(client.sessionId, p);
   }
 
-  onLeave(client: WorldClient) {
+  onLeave(client: WorldClient, code?: number) {
     const p = this.sessions.get(client.sessionId);
-    if (p?.client === client) this.detach(p);
+    if (p?.client === client) this.detach(p, code === CloseCode.CONSENTED);
   }
 
   async onDispose() {
+    for (const table of this.tables.values()) table.changed = undefined;
     await Promise.allSettled([
       this.chatWrite, ...this.mutations.values(), ...this.eventWrites,
       ...[...this.players.values()].map(p => {
@@ -211,7 +234,10 @@ export class WorldRoom extends Room {
     if (value.banUntil === null && value.muteUntil === null) this.restrictions.delete(id);
     else this.restrictions.set(id, value);
     const p = this.players.get(id);
-    if (p?.client && this.isBanned(id)) this.kick(p, KICK_BANNED, 'account banned');
+    if (p && this.isBanned(id)) {
+      if (p.client) this.kick(p, KICK_BANNED, 'account banned');
+      else this.departTable(p, true);
+    }
   }
 
   kickPlayer(id: string): boolean {
@@ -261,7 +287,7 @@ export class WorldRoom extends Room {
     const now = performance.now();
     const p: Player = {
       account, ready: false, visible: false, lastActive: now, departure: now - FADE_MS,
-      input: stop, lastInput: -Infinity, lastCommand: -Infinity, motion: createMotion(pose),
+      input: stop, lastInput: -Infinity, lastCommand: -Infinity, lastTableCommand: -Infinity, motion: createMotion(pose),
       progress, sponsorMonths, lastChat: { nearby: -Infinity, world: -Infinity }, lastGreeting: -Infinity,
       emote: 'idle', waveUntil: 0, fishing: new FishingTurn(), lastFishView: '', seen: new Map(),
       lastSaved: pose, positionWrite: Promise.resolve(), nextPositionSave: 0,
@@ -292,14 +318,23 @@ export class WorldRoom extends Room {
     this.fishingView(p, now);
   }
 
-  private detach(p: Player, immediately = false) {
+  private detach(p: Player, voluntary = false) {
     if (p.client) this.sessions.delete(p.client.sessionId);
-    p.departure = performance.now() - (immediately || !p.ready ? FADE_MS : 0);
+    // Another drop before hello must not evict the player while a chess seat is reserved.
+    const fade = !voluntary && (p.ready || p.table !== undefined);
+    p.departure = performance.now() - (fade ? 0 : FADE_MS);
     p.client = p.session = undefined;
     p.ready = p.visible = false;
     p.seen.clear();
     this.pause(p);
+    this.departTable(p, voluntary);
     this.persistPosition(p);
+  }
+
+  private departTable(p: Player, forfeits: boolean) {
+    if (!p.table) return;
+    const table = this.tables.get(p.table);
+    if (!table?.depart(p.account.id, forfeits)) p.table = undefined;
   }
 
   private kick(p: Player, code = KICK_SIGNED_OUT, reason = 'session ended') {
@@ -360,8 +395,66 @@ export class WorldRoom extends Room {
     });
   }
 
+  private tableChanged(table: TableRoom) {
+    const summary = table.summary();
+    const previous = this.tableSummaries.get(summary.id);
+    const changed = !previous || previous.phase !== summary.phase || previous.seated !== summary.seated;
+    if (changed) this.tableSummaries.set(summary.id, summary);
+    for (const p of this.players.values()) {
+      if (!p.ready || !p.client) continue;
+      if (changed) p.client.send('table:summary', summary);
+      if (p.table === summary.id) p.client.send('table:view', table.visit(p.account.id));
+    }
+  }
+
+  private tableCommand(p: Player | undefined, input: unknown): TableReply {
+    if (!p?.ready || !p.visible) return { error: '联机尚未就绪' };
+    if (!object(input)) return { error: '棋桌操作无效' };
+    const now = performance.now(), account = p.account;
+    if (now - p.lastTableCommand < 75) return { error: '请稍等再操作' };
+    p.lastTableCommand = now;
+    const current = p.table ? this.tables.get(p.table) : undefined;
+    if (input.kind === 'visit') {
+      const spot = tableSpot(input.id);
+      const table = spot && this.tables.get(spot.id);
+      if (!table || (input.mode !== 'watch' && input.mode !== 'sit')) return { error: '棋桌操作无效' };
+      if (current && current !== table) return { error: '请先离开当前棋桌' };
+      if (tableDistance(table.spot, p.motion) > TABLE_REACH) return { error: '请走近棋桌再操作' };
+      if (p.motion.air) return { error: '请站稳后再打开棋桌' };
+      if (p.fishing.phase !== 'idle' || this.mutations.has(account.id)) return { error: '请先结束当前操作' };
+      if (input.mode === 'sit' && !table.seatOf(account.id)) {
+        const reply = table.sit(account);
+        if (reply.error) return reply;
+      }
+      p.table = table.spot.id;
+      p.input = stop;
+      p.emote = 'idle';
+      p.lastActive = now;
+      const seat = table.seatOf(account.id);
+      if (seat) p.motion = createMotion(tableSeatPose(table.spot, seat));
+      return { visit: table.visit(account.id) };
+    }
+    if (!current) return { error: '请先打开棋桌' };
+    let reply: TableReply;
+    switch (input.kind) {
+      case 'leave':
+        if (input.id !== current.spot.id) return { error: '已切换棋桌，请重试' };
+        reply = current.leave(account.id);
+        if (reply.error) return reply;
+        p.table = undefined;
+        p.lastActive = now;
+        return {};
+      case 'move': reply = current.move(account.id, input); break;
+      case 'resign': reply = current.resign(account.id, input.matchId); break;
+      default: return { error: '棋桌操作无效' };
+    }
+    if (!reply.error) p.lastActive = now;
+    return { ...reply, visit: current.visit(account.id) };
+  }
+
   private async progress(p: Player | undefined, input: unknown): Promise<ProgressReply> {
     if (!p?.ready || !p.visible) return { error: '联机尚未就绪' };
+    if (p.table) return { error: '请先离开棋桌' };
     if (p.fishing.phase !== 'idle') return { error: '请先结束这一竿' };
     const now = performance.now();
     if (this.mutations.has(p.account.id) || now - p.lastCommand < 75) return { error: '请稍等再操作' };
@@ -385,7 +478,7 @@ export class WorldRoom extends Room {
   }
 
   private fishPress(p: Player | undefined, held: unknown) {
-    if (!p?.ready || !p.visible || typeof held !== 'boolean') return;
+    if (!p?.ready || !p.visible || p.table || typeof held !== 'boolean') return;
     if (p.fishing.phase === 'idle' && this.mutations.has(p.account.id)) return;
     const now = performance.now();
     if (now - p.lastInput >= fishingHeartbeatTimeout) {
@@ -468,7 +561,7 @@ export class WorldRoom extends Room {
       if (p.visible && turnInFlight(p.fishing.phase)) this.stepFishing(p, now);
       if (fishingView || phase !== p.fishing.phase) this.fishingView(p, now);
       if (!movement) continue;
-      const input = p.visible && now - p.lastInput < inputTimeout && p.fishing.phase === 'idle' ? p.input : stop;
+      const input = !p.table && p.visible && now - p.lastInput < inputTimeout && p.fishing.phase === 'idle' ? p.input : stop;
       if (input.x || input.z || input.jump || (p.emote === 'wave' && p.waveUntil < now)) p.emote = 'idle';
       advanceMotion(p.motion, input, stepMs / 1000);
       if (p.input.jump) p.input = { ...p.input, jump: false };
@@ -497,7 +590,8 @@ export class WorldRoom extends Room {
       if ((!p.ready && p.departure === undefined) || now - (p.departure ?? p.lastActive) >= FADE_MS) continue;
       const { x, y, z, yaw } = p.motion, key = cell(Math.floor(x / CHUNK), Math.floor(z / CHUNK));
       const { phase, card } = p.fishing.view(now);
-      const action: AvatarAction = phase === 'charge' ? 'cast' : phase === 'wait' || phase === 'bite' ? 'wait' :
+      const seated = p.table && this.tables.get(p.table)?.seatOf(p.account.id);
+      const action: AvatarAction = seated ? 'sit' : phase === 'charge' ? 'cast' : phase === 'wait' || phase === 'bite' ? 'wait' :
         phase === 'chase' || phase === 'settling' ? 'reel' : phase === 'show' ? 'show' : p.emote;
       const entry: RemotePlayer = {
         id: p.account.id, nickname: p.account.nickname, appearance: p.account.appearance,

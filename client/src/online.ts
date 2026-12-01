@@ -1,4 +1,5 @@
 import { Client, type Room, type SeatReservation } from '@colyseus/sdk';
+import type { TableCommand, TableReply, TableSummary, TableVisit } from '@lake/shared/gomoku';
 import { KICK_REPLACED, KICK_SIGNED_OUT, ONLINE_PATH } from '@lake/shared/online';
 import { KICK_BANNED, KICK_BY_ADMIN } from '@lake/shared/town';
 import type { ChatInput, ChatLine, EmoteSignal, PublicFund, PublicThanks, TownReply } from '@lake/shared/town';
@@ -49,6 +50,8 @@ interface Hooks {
   fishing(view: FishingView): void;
   chat(line: ChatLine): void;
   townEmote(signal: EmoteSignal): void;
+  tableSummary(summary: TableSummary): void;
+  tableVisit(visit: TableVisit): void;
   disconnected(): void;
   ended(reason: string): void;
 }
@@ -114,6 +117,8 @@ export class OnlineGame {
       room.onMessage<FishingView>('fish:view', view => { if (this.active === room) this.hooks.fishing(view); });
       room.onMessage<ChatLine>('chat:line', line => { if (this.active === room) this.hooks.chat(line); });
       room.onMessage<EmoteSignal>('town:emote', signal => { if (this.active === room) this.hooks.townEmote(signal); });
+      room.onMessage<TableSummary>('table:summary', summary => { if (this.active === room) this.hooks.tableSummary(summary); });
+      room.onMessage<TableVisit>('table:view', visit => { if (this.active === room) this.hooks.tableVisit(visit); });
       const state = await room.request<undefined, Welcome>('hello', undefined, { timeout: 8000 });
       if (this.room !== room || !state) throw new Error('联机存档暂未就绪');
       this.lastFrame = performance.now();
@@ -124,7 +129,8 @@ export class OnlineGame {
       room.send('presence', this.visible);
     } catch (error) {
       if (this.room === room) this.room = this.active = undefined;
-      if (room) void room.leave();
+      // A failed handshake is not a voluntary exit from a reserved chess seat.
+      if (room) void room.leave(this.closed);
       throw error;
     } finally { this.connecting = false; }
   }
@@ -153,15 +159,20 @@ export class OnlineGame {
     else if (visible) this.schedule();
   }
 
+  private interrupt(room: Room) {
+    if (this.active !== room) return;
+    this.room = this.active = undefined;
+    this.peers.clear();
+    void room.leave(false);
+    this.hooks.disconnected();
+    this.schedule();
+  }
+
   update(move: MoveInput) {
     const room = this.active;
     if (!room || !this.visible) return;
     if (performance.now() - this.lastFrame > 5000) {
-      this.room = this.active = undefined;
-      // An unresponsive socket must not block a fresh cookie-authenticated join.
-      void room.leave(false);
-      this.hooks.disconnected();
-      this.schedule();
+      this.interrupt(room);
       return;
     }
     room.send('move', move);
@@ -179,6 +190,19 @@ export class OnlineGame {
     catch { return { error: '未收到发送确认' }; }
   }
 
+  async table(command: TableCommand): Promise<TableReply> {
+    const room = this.active;
+    if (!room || !this.visible) return { error: '联机尚未就绪' };
+    try {
+      const reply = await room.request<TableCommand, TableReply>('table:command', command, { timeout: 5000 });
+      return this.active === room ? reply : { error: '已断线，请以重连后的棋桌为准' };
+    } catch {
+      // The move, seat, or exit may have been accepted. Rejoin rather than replaying it.
+      this.interrupt(room);
+      return { error: '未收到棋桌确认，请以重连后的棋桌为准' };
+    }
+  }
+
   async progress(command: ProgressCommand): Promise<ProgressReply> {
     const room = this.active;
     if (!room) return { error: '正在重新连接…' };
@@ -190,13 +214,8 @@ export class OnlineGame {
       if (result.update) this.hooks.progress(result.update);
       return result;
     } catch {
-      if (this.active === room) {
-        // The write may have committed even if the response was not received.
-        this.room = this.active = undefined;
-        void room.leave(false);
-        this.hooks.disconnected();
-        this.schedule();
-      }
+      // The write may have committed even if the response was not received.
+      this.interrupt(room);
       return { error: '操作结果未收到，重连后将以服务器存档为准' };
     } finally { this.commandInFlight = false; }
   }

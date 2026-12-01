@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { GOMOKU_TABLES, tableStatus, type TableSummary } from '@lake/shared/gomoku';
 import { MOVE_HZ, type Pose, type RemotePlayer } from '@lake/shared/online';
 import { avatar,type Action,type Species } from './avatar';
 import { advanceMotion,castTarget,clamp,createMotion,dropSpotAt,floorAt,ground,houses,inside,LIMIT,nearbyAt,passable,RUN_SPEED,WALK_SPEED,type MoveInput } from './map';
@@ -33,6 +34,18 @@ export function createWorld(canvas:HTMLCanvasElement,options:{localId?:string,on
   const dropGroup=new T.Group(),dropMeshes=new Map<number,{obj:T.Object3D;d:DropView;start:number;from?:T.Vector3}>(),landing=new T.Vector3();scene.add(dropGroup);
   const marker=document.createElement('div');marker.textContent='!';marker.style.cssText='position:absolute;pointer-events:none;color:#fff147;text-shadow:0 2px 3px #312c27;font:bold 38px system-ui;transform:translate(-50%,-100%)';marker.hidden=true;canvas.parentElement!.append(marker);
   const projected=new T.Vector3();
+  const tableOverlay = document.createElement('div');
+  tableOverlay.setAttribute('aria-hidden', 'true');
+  tableOverlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none';
+  canvas.parentElement!.append(tableOverlay);
+  const tableLabels = GOMOKU_TABLES.map(spot => {
+    const label = document.createElement('div');
+    label.className = 'table-label';
+    label.textContent = `${spot.name} · ${options.localId ? '同步中…' : '本地双人'}`;
+    label.hidden = true;
+    tableOverlay.append(label);
+    return { spot, label, height: floorAt(spot.x, spot.z) + 2.45 };
+  });
   const resize=()=>{width=Math.max(1,canvas.clientWidth);height=Math.max(1,canvas.clientHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();};
   const observer=new ResizeObserver(resize);observer.observe(canvas);resize();
   const stopInput=()=>{right=forward=0;jumpQueued=false;};
@@ -119,12 +132,23 @@ export function createWorld(canvas:HTMLCanvasElement,options:{localId?:string,on
     for(let n=.32;n<=zoom;n+=.2){const x=aim.x-Math.sin(yaw)*hCos*n,y=aim.y+ySin*n,z=aim.z-Math.cos(yaw)*hCos*n;
       if(y<ground(x,z)+.2||houses.some(h=>inside(x,z,h,.25)&&y<ground(h.x,h.z)+4.2)){safe=Math.max(.25,n-.28);break;}}
     arm=safe<arm?safe:arm+(safe-arm)*(1-Math.exp(-8*dt));eye.set(aim.x-Math.sin(yaw)*hCos*arm,aim.y+ySin*arm,aim.z-Math.cos(yaw)*hCos*arm);camera.position.copy(eye);camera.lookAt(aim);
+    camera.updateMatrixWorld();
+    for (const { spot, label, height: y } of tableLabels) {
+      const near = (spot.x - motion.x) ** 2 + (spot.z - motion.z) ** 2 <= 16 ** 2;
+      if (near) projected.set(spot.x, y, spot.z).project(camera);
+      label.hidden = !near || projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1;
+      if (!label.hidden) label.style.transform = `translate(${(1 + projected.x) * width / 2}px,${(1 - projected.y) * height / 2}px) translate(-50%,-100%)`;
+    }
     peers.draw(stamp,camera,width,height,motion,options.localId);
     renderer.render(scene,camera);if(!marker.hidden){projected.copy(p).y+=2.5;projected.project(camera);marker.style.left=`${50+50*projected.x}%`;marker.style.top=`${50-50*projected.y}%`}
   }
   frame=requestAnimationFrame(tick);
   return {motionInput,reconcile,setPeers(list:readonly RemotePlayer[]){if(!disposed)peers.set(list,motion);},
     bubble:peers.bubble,clearBubbles:peers.clearBubbles,
+    setTableSummary(summary: TableSummary) {
+      const entry = tableLabels.find(({ spot }) => spot.id === summary.id);
+      if (entry) entry.label.textContent = `${entry.spot.name} · ${tableStatus(summary)}`;
+    },
     setHeld(item:{kind:string;sourceId:string}|null){const key=item?`${item.kind}:${item.sourceId}`:'';if(key===heldKey)return;heldKey=key;player.hand.clear();holding=!item?null:item.kind==='rod'?'rod':'item';if(item&&holding==='item')player.hand.add(itemModel(item.kind,item.sourceId));},
     dropSpot:()=>dropSpotAt(motion),
     setDrops(list:DropView[],thrown?:number){const keep=new Map(list.map(d=>[d.id,d]));for(const [id,e] of dropMeshes){const d=keep.get(id);if(!d||d.kind!==e.d.kind||d.sourceId!==e.d.sourceId){dropGroup.remove(e.obj);dropMeshes.delete(id);}}
@@ -139,7 +163,7 @@ export function createWorld(canvas:HTMLCanvasElement,options:{localId?:string,on
       }
     },setAppearance:player.appearance,
     nearby(){const n=nearbyAt(p.x,p.y,p.z,opened),near=[...dropMeshes.values()].map(({d})=>({id:`drop:${d.id}`,label:`捡起${d.label}`,distance:Math.hypot(d.x-p.x,d.y-p.y,d.z-p.z)})).filter(t=>t.distance<=3).sort((a,b)=>a.distance-b.distance).slice(0,4);return {fish:n.fish,targets:[...n.targets,...near]};},position:():Pose=>({x:motion.x,y:motion.y,z:motion.z,yaw:motion.yaw}),setOpened(ids:Iterable<string>){opened.clear();for(const id of ids)opened.add(id);for(const [id,m] of level.chestMeshes)m.visible=!opened.has(id);},
-    dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);observer.disconnect();events.abort();marker.remove();stopWorker();peers.dispose();
+    dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(frame);observer.disconnect();events.abort();marker.remove();tableOverlay.remove();stopWorker();peers.dispose();
       const gs=new Set<T.BufferGeometry>(),ms=new Set<T.Material>(),textures=new Set<T.Texture>();
       scene.traverse(o=>{if(o instanceof T.Mesh||o instanceof T.Line){gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])ms.add(m);if(o instanceof T.InstancedMesh)o.dispose();}});
       for(const material of ms){for(const value of Object.values(material))if(value instanceof T.Texture)textures.add(value);material.dispose();}

@@ -1,0 +1,148 @@
+article:has(.gomoku-panel) {
+  display: flex;
+  flex-direction: column;
+  width: min(860px, 100%);
+  height: min(580px, 100%);
+  padding: clamp(7px, 1.8dvh, 16px) clamp(9px, 2.2vw, 22px);
+}
+article:has(.gomoku-panel) > .heading { flex: none; }
+
+.gomoku-panel {
+  container-type: size;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(9px, 2vw, 22px);
+  min-width: 0;
+  min-height: 0;
+  margin-top: clamp(6px, 1.6dvh, 12px);
+  color: #203d33;
+}
+.gomoku-board {
+  position: relative;
+  flex: none;
+  width: min(100cqh, 62cqw, 32rem);
+  aspect-ratio: 1;
+  border: 1px solid #876034;
+  border-radius: clamp(7px, 1.3vw, 14px);
+  background:
+    repeating-linear-gradient(6deg, #7442190d 0 1px, transparent 2px 6px, #fff3cc1a 7px 8px),
+    radial-gradient(ellipse at 27% 14%, #f2d49a, #dfaf69 65%, #d2a05c);
+  box-shadow: inset 0 0 0 2px #ffe6b877, 0 2px 5px #513e252e;
+  user-select: none;
+}
+.gomoku-field { position: absolute; inset: 5.4%; }
+.gomoku-axis {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: #5b3d1e;
+  font-size: clamp(8px, 2.6cqh, 12px);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.gomoku-columns { inset: auto 0 100%; height: 6%; grid-template-columns: repeat(15, minmax(0, 1fr)); }
+.gomoku-rows { inset: 0 100% 0 auto; width: 6%; grid-template-rows: repeat(15, minmax(0, 1fr)); }
+.gomoku-drawing, .gomoku-grid { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gomoku-drawing { pointer-events: none; }
+.gomoku-grid-ink { fill: none; stroke: #795027; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.gomoku-star { fill: #795027; }
+.gomoku-grid { display: grid; grid-template-rows: repeat(15, minmax(0, 1fr)); }
+.gomoku-row { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); }
+.gomoku-panel .gomoku-point {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+}
+.gomoku-point[aria-disabled="true"] { cursor: default; }
+.gomoku-panel .gomoku-point[aria-disabled="false"]:hover { background: #fff3cb66; }
+.gomoku-panel .gomoku-point:focus-visible {
+  outline: 2px solid #193f34;
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px #fff3cd;
+}
+.gomoku-stone {
+  display: block;
+  width: 84%;
+  aspect-ratio: 1;
+  border: 1px solid #1a2420;
+  border-radius: 50%;
+  background: radial-gradient(circle at 33% 25%, #5b6661, #262d2b 57%, #151b19);
+  box-shadow: 0 1px 2px #392a1a73;
+}
+.gomoku-stone[data-stone="2"] {
+  border-color: #947954;
+  background: radial-gradient(circle at 33% 25%, #fffcf0, #f3e8d0 65%, #d8c5a4);
+}
+.gomoku-point[data-last]::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: 21%;
+  border: clamp(1px, .6cqh, 2px) solid #ffdc86;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #533a21;
+  pointer-events: none;
+}
+.gomoku-win-line { z-index: 1; }
+.gomoku-win-line path { fill: none; stroke: #ffe49d; stroke-width: .12; stroke-linecap: round; }
+.gomoku-win-line .gomoku-win-edge { stroke: #533a21; stroke-width: .22; }
+
+.gomoku-sidebar {
+  flex: 1 1 15rem;
+  min-width: 0;
+  max-width: 19rem;
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: clamp(4px, 1.2dvh, 9px);
+  padding: 2px;
+}
+.gomoku-meta, .gomoku-status-head, .gomoku-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .3em .6em; }
+.gomoku-meta, .gomoku-status-head { justify-content: space-between; }
+.gomoku-meta { color: #6a4e23; font-size: .9em; font-weight: 650; }
+.gomoku-mode { border-radius: 2em; background: #284c43; color: #fff4d2; padding: .15em .65em; }
+.gomoku-status { border-left: 3px solid #6c8c72; border-radius: .5em; background: #e7ead6; padding: .45em .65em; }
+.gomoku-status[data-phase="unconfirmed"], .gomoku-status[data-phase="settling"], .gomoku-status[data-paused] { background: #fbeac4; border-color: #a9824a; }
+.gomoku-status h2 { margin: 0; font-size: 1.2em; }
+.gomoku-status p { margin: .15em 0 0; }
+.gomoku-status small, .gomoku-guide { color: #50665a; }
+.gomoku-seats { display: grid; gap: .3em; padding: 0; margin: 0; list-style: none; }
+.gomoku-seat {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 .45em;
+  align-items: center;
+  padding: .32em .5em;
+  border: 1px solid #d5c9ae;
+  border-radius: .55em;
+  background: #fffaf0;
+}
+.gomoku-seat[data-active] { border-color: #6c8c72; background: #edf1e1; }
+.gomoku-seat .gomoku-stone { width: 1.05em; }
+.gomoku-seat-name { display: flex; gap: .42em; min-width: 0; white-space: nowrap; }
+.gomoku-seat-name span { overflow: hidden; text-overflow: ellipsis; }
+.gomoku-tag { padding: 0 .35em; border-radius: .4em; background: #dae7d1; }
+.gomoku-countdown { grid-column: 2 / -1; color: #765022; font-variant-numeric: tabular-nums; }
+.gomoku-actions { padding: 2px; }
+.gomoku-panel .gomoku-join { background: #f2d28b; border-color: #a5864b; color: #3d351f; font-weight: 700; }
+.gomoku-panel .gomoku-resign { background: #834b38; border-color: #aa785c; }
+.gomoku-error { margin: 0; }
+.gomoku-guide { margin: 0; font-size: .85em; }
+
+@media (max-width: 560px) and (orientation: portrait) {
+  article:has(.gomoku-panel) { height: auto; }
+  .gomoku-panel { container-type: normal; flex: none; flex-direction: column; }
+  .gomoku-board { width: min(100%, 32rem); }
+  .gomoku-sidebar { flex: none; width: 100%; max-width: none; max-height: none; }
+}

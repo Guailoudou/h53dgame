@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Pool, type PoolClient } from 'pg';
+import type { MatchReason, TableId } from '@lake/shared/gomoku';
 import type { Account, Appearance, Pose } from '@lake/shared/online';
 import { newProgress, type Progress } from '@lake/shared/progress';
 import { floorAt, SPAWN } from '@lake/shared/world';
@@ -54,6 +55,24 @@ export class PostgresStore {
 
   async recordEvent(id: string, kind: string, ref?: string): Promise<void> {
     await recordEvent(this.pool, id, kind, ref);
+  }
+
+  async recordGomoku(match: {
+    id: string; tableId: TableId; blackId: string; whiteId: string; winnerId: string | null;
+    reason: MatchReason; moves: readonly number[]; startedAt: number; finishedAt: number;
+  }): Promise<void> {
+    await this.transaction(async db => {
+      const { id, tableId, blackId, whiteId, winnerId, reason, moves, startedAt, finishedAt } = match;
+      const stored = await db.query(`INSERT INTO gomoku_matches
+        (id, table_id, black_id, white_id, winner_id, reason, moves, started_at, finished_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING`,
+        [id, tableId, blackId, whiteId, winnerId, reason, moves, new Date(startedAt), new Date(finishedAt)]);
+      if (!stored.rowCount || reason === 'abandoned') return;
+      for (const playerId of [blackId, whiteId]) {
+        const event = winnerId === null ? 'gomoku_draw' : winnerId === playerId ? 'gomoku_win' : 'gomoku_loss';
+        await recordEvent(db, playerId, event, id);
+      }
+    });
   }
 
   async init(): Promise<void> {

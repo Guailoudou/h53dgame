@@ -1,4 +1,5 @@
 import type { CatchCard } from './fishing/index.ts';
+import type { TableSummary, TableVisit } from './gomoku.ts';
 import type { Item, Progress } from './progress/index.ts';
 import type { ChatLine } from './town.ts';
 
@@ -20,7 +21,10 @@ export interface RemotePlayer {
   action: AvatarAction; moving: boolean; away: boolean; fishCm?: number;
 }
 export interface WorldFrame { self: Pose; changed: RemotePlayer[]; left: string[] }
-export interface Welcome { pose: Pose; progress: Progress; serverTime: number; chatHistory: ChatLine[]; sponsorMonths: string[] }
+export interface Welcome {
+  pose: Pose; progress: Progress; serverTime: number; chatHistory: ChatLine[]; sponsorMonths: string[];
+  tables: TableSummary[]; tableVisit?: TableVisit;
+}
 export interface ProgressUpdate { progress: Progress; notice?: string; thrown?: number; sponsorMonths?: string[] }
 export type ProgressCommand =
   | { kind: 'buy' | 'equip'; item: Item }
